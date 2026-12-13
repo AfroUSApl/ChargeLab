@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.afrousapl.chargelab'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.afrousapl.chargelab"
+        minSdk 29
+        targetSdk 36
+        versionCode 7
+        versionName "2.1.1"
+    }
+
+    // The release key is NOT in this repository. GitHub Actions decodes it from the
+    // KEYSTORE_BASE64 secret into app/release.keystore and passes the password via env vars.
+    // Builds without the key (forks, local builds) use the standard debug key instead,
+    // so they can never install as an update over the official app.
+    def releaseKs = file('release.keystore')
+    signingConfigs {
+        release {
+            if (releaseKs.exists()) {
+                storeFile releaseKs
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'chargelab'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig releaseKs.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+}

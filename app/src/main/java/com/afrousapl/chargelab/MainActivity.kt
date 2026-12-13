@@ -1,0 +1,1391 @@
+package com.afrousapl.chargelab
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : Activity() {
+
+    companion object {
+        private const val REQ_RESTORE = 42
+    }
+
+    private lateinit var prefs: Prefs
+    private lateinit var reader: BatteryReader
+    private val pages = ArrayList<ScrollView>()
+    private val navItems = ArrayList<TextView>()
+    private var currentTab = 0
+    private var health: Map<String, String> = emptyMap()
+    private var historyCache: List<Session> = emptyList()
+
+    // live views
+    private lateinit var rootBadge: TextView
+    private lateinit var pill: TextView
+    private lateinit var toggleBtn: TextView
+    private lateinit var ring: RingView
+    private lateinit var subLabel: TextView
+    private lateinit var sesTitle: TextView
+    private lateinit var sesClock: TextView
+    private lateinit var chargerChip: TextView
+    private lateinit var lastDrainTv: TextView
+    private lateinit var modeChip: TextView
+    private var overlayStatusTv: TextView? = null
+    private var updateStatusTv: TextView? = null
+    private var updateUrlTv: TextView? = null
+    private lateinit var vStarted: TextView
+    private lateinit var vGained: TextView
+    private lateinit var vAdded: TextView
+    private lateinit var vEnergy: TextView
+    private lateinit var vPeak: TextView
+    private lateinit var vAvg: TextView
+    private lateinit var tVolt: TextView
+    private lateinit var tAmp: TextView
+    private lateinit var tInput: TextView
+    private lateinit var tBatt: TextView
+    private lateinit var tChg: TextView
+    private lateinit var tCpu: TextView
+    private lateinit var chart: ChartView
+    private lateinit var liveHealthPct: TextView
+    private lateinit var liveHealthSub: TextView
+    private lateinit var liveCycles: TextView
+    private lateinit var liveHealthBar: View
+    private lateinit var liveHealthBarBg: FrameLayout
+    private val protectSwitches = ArrayList<Switch>()
+
+    // other pages
+    private lateinit var historyList: LinearLayout
+    private lateinit var historyHeader: TextView
+    private lateinit var healthBox: LinearLayout
+
+    private val listener: () -> Unit = { updateLive() }
+    private var hadSession = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        reader = BatteryReader(this, prefs)
+        AppTheme.apply(this, prefs)
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+
+        val rootView = buildRoot()
+        setContentView(rootView)
+        AppTheme.setupWindow(this, rootView)
+        if (prefs.autoStart && !Monitor.running) MonitorService.start(this)
+        loadHealth()
+        selectTab(0)
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        if (i?.action == Updater.ACTION_INSTALL) {
+            val f = Updater.apkFile(this)
+            if (f.exists()) startInstall(f) else toast("Update file not found – use Settings → Check for updates")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Monitor.addListener(listener)
+        applyScreenOn()
+        updateLive()
+        if (currentTab == 1) loadHistory()
+    }
+
+    override fun onPause() {
+        Monitor.removeListener(listener)
+        super.onPause()
+    }
+
+    private fun isWide(): Boolean = resources.configuration.screenWidthDp >= 600
+
+    /** Two equal columns on wide screens (tablet / landscape), one column otherwise. */
+    private class Split(val a: LinearLayout, val b: LinearLayout?) {
+        private var n = 0
+        fun add(v: View) {
+            if (b == null) a.addView(v) else {
+                (if (n % 2 == 0) a else b).addView(v)
+                n++
+            }
+        }
+    }
+
+    private fun split(parent: LinearLayout): Split {
+        if (!isWide()) return Split(parent, null)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val a = vbox()
+        val b = vbox()
+        row.addView(a, lp(0, WRAP, 1f))
+        row.addView(b, lp(0, WRAP, 1f))
+        parent.addView(row)
+        return Split(a, b)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rebuildUi()
+    }
+
+    private fun rebuildUi() {
+        pages.clear()
+        navItems.clear()
+        protectSwitches.clear()
+        overlayStatusTv = null
+        updateStatusTv = null
+        updateUrlTv = null
+        AppTheme.apply(this, prefs)
+        val rootView = buildRoot()
+        setContentView(rootView)
+        AppTheme.setupWindow(this, rootView)
+        selectTab(currentTab)
+        updateHealthMini(health)
+        applyProtectState()
+        updateLive()
+    }
+
+    private fun applyProtectState() {
+        val prot = health["protect"]?.trim() == "1"
+        for (sw in protectSwitches) {
+            sw.setOnCheckedChangeListener(null)
+            sw.isChecked = prot
+            sw.setOnCheckedChangeListener { _, b -> setProtect(b) }
+        }
+    }
+
+    private fun applyScreenOn() {
+        if (prefs.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // ================= layout =================
+
+    private fun buildRoot(): View {
+        val root = vbox().apply { setBackgroundColor(Pal.BG) }
+
+        // header
+        val header = hbox().apply { setPadding(dp(18), dp(12), dp(18), dp(6)) }
+        val title = text(valU("Charge", ""), 21f, Pal.TEXT, bold = true)
+        val title2 = text("Lab", 21f, Pal.GREEN, bold = true)
+        header.addView(title)
+        header.addView(title2, lp(0, WRAP, 1f))
+        rootBadge = text("", 11f, Pal.DIM).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = roundBg(Pal.CHIP, 12f, null)
+        }
+        header.addView(rootBadge)
+        root.addView(header)
+
+        val content = FrameLayout(this)
+        pages.add(page(buildLive()))
+        pages.add(page(buildHistory()))
+        pages.add(page(buildHealth()))
+        pages.add(page(buildSettings()))
+        for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(content, lp(MATCH, 0, 1f))
+
+        // bottom nav
+        root.addView(View(this).apply { setBackgroundColor(Pal.DIVIDER) }, lp(MATCH, dp(1)))
+        val nav = hbox().apply { setPadding(0, dp(8), 0, dp(10)) }
+        val labels = listOf("⚡\nLive", "☰\nHistory", "♥\nHealth", "⚙\nSettings")
+        for ((i, l) in labels.withIndex()) {
+            val t = text(l, 12f, Pal.DIM).apply {
+                gravity = Gravity.CENTER
+                setLineSpacing(0f, 1.15f)
+                setOnClickListener { selectTab(i) }
+            }
+            navItems.add(t)
+            nav.addView(t, lp(0, WRAP, 1f))
+        }
+        root.addView(nav)
+        return root
+    }
+
+    private fun page(child: View): ScrollView = ScrollView(this).apply {
+        isFillViewport = true
+        isVerticalScrollBarEnabled = false
+        addView(child)
+    }
+
+    private fun selectTab(i: Int) {
+        currentTab = i
+        for ((k, p) in pages.withIndex()) p.visibility = if (k == i) View.VISIBLE else View.GONE
+        for ((k, t) in navItems.withIndex()) t.setTextColor(if (k == i) Pal.GREEN else Pal.DIM)
+        when (i) {
+            1 -> loadHistory()
+            2 -> loadHealth()
+        }
+    }
+
+    // ================= LIVE =================
+
+    private fun buildLive(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val wideL = isWide()
+        val left = if (wideL) vbox() else col
+        val right = if (wideL) vbox() else col
+        if (wideL) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(left, lp(0, WRAP, 1f))
+            row.addView(right, lp(0, WRAP, 1.2f))
+            col.addView(row)
+        }
+
+        val pillRow = hbox().apply { gravity = Gravity.CENTER }
+        pill = text("", 12f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+        }
+        pillRow.addView(pill)
+        toggleBtn = text("", 12f, Pal.MUTED, bold = true).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundBg(Pal.CHIP, 14f, null)
+            setOnClickListener {
+                if (Monitor.running) MonitorService.stop(this@MainActivity)
+                else MonitorService.start(this@MainActivity)
+                postDelayed({ updateLive() }, 400)
+            }
+        }
+        pillRow.addView(toggleBtn, lp(WRAP, WRAP).apply { leftMargin = dp(8) })
+        left.addView(pillRow)
+
+        ring = RingView(this)
+        left.addView(ring, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+
+        subLabel = text("", 13f, Pal.MUTED).apply { gravity = Gravity.CENTER }
+        chargerChip = text("", 12f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+            setOnClickListener {
+                val ses = Monitor.session ?: return@setOnClickListener
+                pickChargerName(ses.name) { n ->
+                    ses.name = n
+                    prefs.lastCharger = n
+                    updateLive()
+                }
+            }
+        }
+        left.addView(subLabel, lp().apply { setMargins(dp(16), dp(4), dp(16), dp(6)) })
+
+        // session card
+        val ses = card()
+        val tr = hbox()
+        sesTitle = text("THIS SESSION", 11f, Pal.DIM).apply { letterSpacing = 0.12f }
+        sesClock = text("", 12f, Pal.GREEN, bold = true)
+        tr.addView(sesTitle, lp(0, WRAP, 1f))
+        tr.addView(sesClock)
+        ses.addView(tr, lp().apply { bottomMargin = dp(10) })
+        val r1 = hbox()
+        vStarted = stat(r1, "Started"); vGained = stat(r1, "Gained"); vAdded = stat(r1, "Added")
+        val r2 = hbox()
+        vEnergy = stat(r2, "Energy"); vPeak = stat(r2, "Peak"); vAvg = stat(r2, "Average")
+        ses.addView(r1)
+        ses.addView(r2, lp().apply { topMargin = dp(12) })
+        val chipRow = hbox().apply { gravity = Gravity.CENTER }
+        chipRow.addView(chargerChip)
+        left.addView(chipRow, lp().apply { bottomMargin = dp(4) })
+        left.addView(ses)
+        lastDrainTv = text("", 12f, Pal.DIM).apply { setPadding(dp(20), 0, dp(20), dp(4)) }
+        left.addView(lastDrainTv)
+
+        // tiles
+        fun tileRow(a: String, b: String, c: String): Triple<TextView, TextView, TextView> {
+            val row = hbox()
+            val out = ArrayList<TextView>()
+            for ((k, label) in listOf(a, b, c).withIndex()) {
+                val tile = vbox().apply {
+                    background = roundBg(Pal.CARD, 16f)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+                tile.addView(text(label, 11f, Pal.DIM))
+                val v = text("—", 20f, Pal.TEXT, bold = true)
+                tile.addView(v)
+                out.add(v)
+                row.addView(tile, lp(0, WRAP, 1f).apply { if (k > 0) leftMargin = dp(8) })
+            }
+            left.addView(row, lp().apply { setMargins(dp(14), dp(4), dp(14), dp(4)) })
+            return Triple(out[0], out[1], out[2])
+        }
+        val (a1, a2, a3) = tileRow("Voltage", "Current", "Input (DC)")
+        tVolt = a1; tAmp = a2; tInput = a3
+        val (b1, b2, b3) = tileRow("Battery", "Charger", "CPU")
+        tBatt = b1; tChg = b2; tCpu = b3
+
+        // chart
+        val cc = card()
+        val chips = hbox()
+        chart = ChartView(this)
+        chart.enabled.clear()
+        chart.enabled.addAll(prefs.chartSeries.split(",").filter { it.isNotBlank() })
+        for (s in chart.series) {
+            val chip = text(s.unit, 12f, Pal.MUTED, bold = true).apply {
+                setPadding(dp(11), dp(5), dp(11), dp(5))
+            }
+            fun paint() {
+                val on = chart.enabled.contains(s.key)
+                chip.background = roundBg(if (on) s.color else Pal.CHIP, 14f, null)
+                chip.setTextColor(if (on) Pal.ON_ACCENT else Pal.MUTED)
+            }
+            paint()
+            chip.setOnClickListener {
+                if (chart.enabled.contains(s.key)) {
+                    if (chart.enabled.size > 1) chart.enabled.remove(s.key)
+                } else chart.enabled.add(s.key)
+                // keep series order stable
+                val ordered = chart.series.map { it.key }.filter { chart.enabled.contains(it) }
+                chart.enabled.clear(); chart.enabled.addAll(ordered)
+                prefs.chartSeries = ordered.joinToString(",")
+                paint()
+                chart.invalidate()
+            }
+            chips.addView(chip, lp(WRAP, WRAP).apply { rightMargin = dp(6) })
+        }
+        chips.addView(View(this), lp(0, 1, 1f))
+        modeChip = text("", 12f, Pal.MUTED, bold = true).apply {
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = roundBg(Pal.CHIP, 14f, null)
+            setOnClickListener {
+                prefs.chartPctMode = !prefs.chartPctMode
+                chart.pctMode = prefs.chartPctMode
+                text = if (prefs.chartPctMode) "by %" else "by time"
+                updateLive()
+            }
+        }
+        modeChip.text = if (prefs.chartPctMode) "by %" else "by time"
+        chart.pctMode = prefs.chartPctMode
+        chips.addView(modeChip)
+        chips.addView(text("reset", 12f, Pal.DIM).apply {
+            setPadding(dp(8), dp(5), dp(4), dp(5))
+            setOnClickListener { chart.resetZoom() }
+        })
+        cc.addView(chips)
+        cc.addView(chart, lp(MATCH, dp(if (wideL) 340 else 210)).apply { topMargin = dp(8) })
+        cc.addView(text("Pinch to zoom · drag to pan · tap for values · double-tap to reset", 11f, Pal.DIM).apply {
+            gravity = Gravity.CENTER
+        }, lp().apply { topMargin = dp(4) })
+        right.addView(cc)
+
+        // health mini
+        val hc = card()
+        cardTitle(hc, "Battery health", "tap for details")
+        val hr = hbox()
+        val hl = vbox()
+        liveHealthPct = text("—", 30f, Pal.TEXT, bold = true)
+        liveHealthSub = text("", 12f, Pal.DIM)
+        hl.addView(liveHealthPct); hl.addView(liveHealthSub)
+        hr.addView(hl, lp(0, WRAP, 1f))
+        val hrR = vbox().apply { gravity = Gravity.END }
+        hrR.addView(text("Cycles", 11f, Pal.DIM).apply { gravity = Gravity.END })
+        liveCycles = text("—", 18f, Pal.TEXT, bold = true).apply { gravity = Gravity.END }
+        hrR.addView(liveCycles)
+        hr.addView(hrR)
+        hc.addView(hr)
+        liveHealthBarBg = FrameLayout(this).apply { background = roundBg(Pal.STROKE, 4f, null) }
+        liveHealthBar = View(this).apply { background = roundBg(Pal.GREEN, 4f, null) }
+        liveHealthBarBg.addView(liveHealthBar, FrameLayout.LayoutParams(0, MATCH))
+        hc.addView(liveHealthBarBg, lp(MATCH, dp(8)).apply { topMargin = dp(8) })
+        hc.setOnClickListener { selectTab(2) }
+        right.addView(hc)
+
+        // quick settings
+        val qs = card()
+        cardTitle(qs, "Quick settings")
+        protectSwitches.add(
+            switchRow(qs, "Protect battery", "Samsung limit: stop at 85% (root)", false) { on -> setProtect(on) }
+        )
+        divider(qs)
+        switchRow(qs, "Alert when battery > ${prefs.tempLimit} °C", null, prefs.tempAlert) { prefs.tempAlert = it }
+        divider(qs)
+        switchRow(qs, "Alert at ${prefs.targetPct}%", "Change target in Settings", prefs.targetAlert) {
+            prefs.targetAlert = it
+        }
+        divider(qs)
+        switchRow(qs, "Keep screen on", "While this app is open", prefs.keepScreenOn) {
+            prefs.keepScreenOn = it; applyScreenOn()
+        }
+        right.addView(qs)
+        return col
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun updateLive() {
+        if (!::ring.isInitialized) return
+        overlayStatusTv?.text = "Status: " + (if (Monitor.running) Overlay.status else "Monitor service not running – tap Start on the Live tab") +
+            "\nPermission seen by app: " + (if (Settings.canDrawOverlays(this)) "yes" else "no") +
+            " · Android ${Build.VERSION.RELEASE}"
+        val s = Monitor.last
+        val ses = Monitor.session
+
+        rootBadge.text = when (Root.available) {
+            true -> "ROOT ✓"
+            false -> "NO ROOT"
+            null -> "ROOT …"
+        }
+        rootBadge.setTextColor(if (Root.available == true) Pal.GREEN else Pal.DIM)
+
+        toggleBtn.text = if (Monitor.running) "Stop" else "Start"
+        if (!Monitor.running) {
+            pill.text = "● Monitor stopped"
+            pill.setTextColor(Pal.MUTED)
+            pill.background = roundBg(Pal.CHIP, 14f, null)
+        } else if (s != null && s.plugged > 0) {
+            pill.text = "● Monitoring" + if (prefs.autoStart) " · auto-started on plug-in" else ""
+            pill.setTextColor(Pal.GREEN)
+            pill.background = roundBg(Pal.GREEN_DARK, 14f, null)
+        } else {
+            pill.text = "● Waiting for charger"
+            pill.setTextColor(Pal.AMBER)
+            pill.background = roundBg(Pal.AMBER_BG, 14f, null)
+        }
+
+        if (s == null) {
+            ring.value = "—"; ring.sub = ""; ring.progress = 0f
+            ring.invalidate()
+            subLabel.text = if (Monitor.running) "Reading battery… (grant root in Magisk if asked)" else "Tap Start to begin monitoring"
+            return
+        }
+
+        val w = if (Monitor.smoothW.isNaN()) s.watt else Monitor.smoothW
+        ring.progress = s.pct / 100f
+        if (s.plugged > 0) {
+            ring.label = "CHARGING POWER"
+            ring.value = fmt(w)
+            ring.arcColorA = Pal.GREEN; ring.arcColorB = Pal.BLUE
+            ring.sub = when {
+                s.full -> "${s.pct}% · full"
+                s.ttfSec > 0 -> "${s.pct}% · full in ${fmtMin(s.ttfSec)}"
+                else -> "${s.pct}%"
+            }
+            val phase = when {
+                s.full -> "Full"
+                !s.volt.isNaN() && s.volt >= 4.30 -> "CV phase"
+                else -> "CC phase"
+            }
+            val step = if (s.step > 0) " (step ${s.step})" else ""
+            subLabel.text = listOf(s.charger, phase + step).filter { it.isNotEmpty() }.joinToString(" · ")
+        } else {
+            ring.label = "DISCHARGE POWER"
+            ring.value = fmt(Math.abs(w))
+            ring.arcColorA = Pal.AMBER; ring.arcColorB = Pal.RED
+            val left = Drain.timeLeftMs(s.pct, capacityGuess())
+            ring.sub = if (left > 0) "${s.pct}% · ≈ ${fmtMin(left / 1000)} left" else "${s.pct}% · on battery"
+            subLabel.text = "Plug in a charger – a session starts automatically"
+        }
+        ring.invalidate()
+
+        // charger chip
+        if (ses != null) {
+            chargerChip.visibility = View.VISIBLE
+            chargerChip.text = if (ses.name.isBlank()) "🔌 Name this charger" else "🔌 ${ses.name}  ✎"
+        } else chargerChip.visibility = View.GONE
+        lastDrainTv.text = if (ses != null) Monitor.lastDrain else ""
+        lastDrainTv.visibility = if (ses != null && Monitor.lastDrain.isNotEmpty()) View.VISIBLE else View.GONE
+
+        // session
+        val labels = if (ses == null && s.plugged == 0 && Drain.active)
+            listOf("Unplugged at", "Used", "Used", "Average", "Screen on", "Screen off")
+        else listOf("Started", "Gained", "Added", "Energy", "Peak", "Average")
+        for ((v, l) in listOf(vStarted, vGained, vAdded, vEnergy, vPeak, vAvg).zip(labels)) {
+            ((v.parent as? LinearLayout)?.getChildAt(0) as? TextView)?.text = l
+        }
+        if (ses == null && s.plugged == 0 && Drain.active) {
+            sesTitle.text = "ON BATTERY"
+            sesClock.text = "● " + fmtDur(Drain.totalMs)
+            vStarted.text = "${Drain.startPct}%"
+            vGained.text = "−${Drain.usedPct}%"
+            vGained.setTextColor(Pal.AMBER)
+            vAdded.text = valU(fmtInt(Drain.usedMah), "mAh")
+            vEnergy.text = valU(fmt(Drain.avgMa, 0), "mA")
+            vPeak.text = valU(fmt(Drain.onMa, 0), "mA")
+            vAvg.text = valU(fmt(Drain.offMa, 0), "mA")
+        } else if (ses != null) {
+            sesTitle.text = "THIS SESSION"
+            sesClock.text = "● " + fmtDur(ses.durationMs)
+            vStarted.text = "${ses.startPct}%"
+            vGained.text = (if (ses.gained >= 0) "+" else "") + ses.gained + "%"
+            vGained.setTextColor(Pal.GREEN)
+            vAdded.text = valU(fmtInt(ses.mAh), "mAh")
+            vEnergy.text = valU(fmt(ses.wh, 1), "Wh")
+            vPeak.text = valU(fmt(ses.peakW, 1), "W")
+            vAvg.text = valU(fmt(ses.avgW, 1), "W")
+        } else {
+            val last = historyCache.firstOrNull()
+            if (last != null) {
+                sesTitle.text = "LAST SESSION"
+                sesClock.text = fmtDur(last.durationMs)
+                vStarted.text = "${last.startPct}%"
+                vGained.text = "+${last.gained}%"
+                vGained.setTextColor(Pal.TEXT)
+                vAdded.text = valU(fmtInt(last.mAh), "mAh")
+                vEnergy.text = valU(fmt(last.wh, 1), "Wh")
+                vPeak.text = valU(fmt(last.peakW, 1), "W")
+                vAvg.text = valU(fmt(last.avgW, 1), "W")
+            } else {
+                sesTitle.text = "SESSION"
+                sesClock.text = "not charging"
+                for (v in listOf(vStarted, vGained, vAdded, vEnergy, vPeak, vAvg)) v.text = "—"
+            }
+        }
+        if (hadSession && ses == null) loadHistoryCacheQuiet()
+        hadSession = ses != null
+
+        // tiles
+        tVolt.text = valU(fmt(s.volt), "V")
+        tAmp.text = valU(fmt(s.amp), "A")
+        fun show(v: TextView, on: Boolean) {
+            (v.parent as? View)?.visibility = if (on) View.VISIBLE else View.GONE
+        }
+        show(tInput, s.viaRoot || !s.inputAmp.isNaN() || !s.chargerMaxW.isNaN())
+        show(tChg, s.viaRoot || !s.chgTemp.isNaN())
+        show(tCpu, s.viaRoot || !s.cpuTemp.isNaN())
+        val inLabel = (tInput.parent as? LinearLayout)?.getChildAt(0) as? TextView
+        when {
+            !s.inputAmp.isNaN() -> {
+                inLabel?.text = "Input (DC)"; tInput.text = valU(fmt(s.inputAmp), "A")
+            }
+            !s.chargerMaxW.isNaN() -> {
+                inLabel?.text = "Charger max"; tInput.text = valU(fmt(s.chargerMaxW, 0), "W")
+            }
+            else -> {
+                inLabel?.text = if (s.viaRoot) "Input (DC)" else "Charger max"; tInput.text = "—"
+            }
+        }
+        tBatt.text = valU(fmt(s.battTemp, 1), "°C", tempColor(s.battTemp, 38.0, 42.0))
+        tChg.text = valU(fmt(s.chgTemp, 1), "°C", tempColor(s.chgTemp, 42.0, 50.0))
+        tCpu.text = valU(fmt(s.cpuTemp, 1), "°C", tempColor(s.cpuTemp, 60.0, 75.0))
+
+        // chart
+        when {
+            ses != null -> chart.setData(ses.pts, if (prefs.chartPctMode) historyCache.firstOrNull()?.pts else null)
+            s.plugged == 0 && Drain.pts.size >= 2 -> chart.setData(Drain.pts)
+            else -> chart.setData(historyCache.firstOrNull()?.pts ?: emptyList())
+        }
+    }
+
+    private fun tempColor(t: Double, warm: Double, hot: Double): Int? = when {
+        t.isNaN() -> null
+        t >= hot -> Pal.RED
+        t >= warm -> Pal.AMBER
+        else -> null
+    }
+
+    // ================= HISTORY =================
+
+    private fun buildHistory(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val top = hbox().apply { setPadding(dp(18), dp(6), dp(18), dp(6)) }
+        historyHeader = text("Loading…", 15f, Pal.MUTED)
+        top.addView(historyHeader, lp(0, WRAP, 1f))
+        top.addView(button("Export all CSV") {
+            Thread {
+                val path = History.exportCsv(this, History.list(this))
+                runOnUiThread { toast(if (path != null) "Saved to $path" else "Nothing to export") }
+            }.start()
+        })
+        col.addView(top)
+        historyList = vbox()
+        col.addView(historyList)
+        return col
+    }
+
+    private fun loadHistoryCacheQuiet() {
+        Thread {
+            val list = History.list(this)
+            runOnUiThread {
+                historyCache = list
+                updateHealthMini(health)
+            }
+        }.start()
+    }
+
+    private fun loadHistory() {
+        Thread {
+            val list = History.list(this)
+            runOnUiThread {
+                historyCache = list
+                renderHistory(list)
+            }
+        }.start()
+    }
+
+    private fun renderHistory(list: List<Session>) {
+        historyList.removeAllViews()
+        historyHeader.text = if (list.isEmpty()) "No sessions yet" else "${list.size} charging sessions"
+        if (list.isEmpty()) {
+            historyList.addView(
+                text(
+                    "Every charge from plug-in to unplug is saved here automatically (sessions longer than 1 minute).",
+                    14f, Pal.DIM
+                ).apply { setPadding(dp(18), dp(12), dp(18), dp(12)) }
+            )
+            return
+        }
+        renderChargerStats(list)
+        val df = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault())
+        val cols = split(historyList)
+        for (s in list) {
+            val c = card()
+            val top = hbox()
+            top.addView(text(df.format(Date(s.start)), 15f, Pal.TEXT, bold = true), lp(0, WRAP, 1f))
+            top.addView(text(fmtDur(s.durationMs), 13f, Pal.GREEN, bold = true))
+            c.addView(top)
+            c.addView(
+                text("${s.startPct}% → ${s.endPct}%  (+${s.gained}%)" + (if (s.name.isNotBlank()) "  ·  🔌 ${s.name}" else if (s.charger.isNotEmpty()) "  ·  ${s.charger}" else ""), 13f, Pal.MUTED),
+                lp().apply { topMargin = dp(2) }
+            )
+            val r = hbox()
+            stat(r, "Added", 15f).text = valU(fmtInt(s.mAh), "mAh")
+            stat(r, "Energy", 15f).text = valU(fmt(s.wh, 1), "Wh")
+            stat(r, "Peak", 15f).text = valU(fmt(s.peakW, 1), "W")
+            stat(r, "Max temp", 15f).text = valU(fmt(s.maxTemp, 1), "°C")
+            c.addView(r, lp().apply { topMargin = dp(8) })
+            if (!s.estCapacity.isNaN()) {
+                c.addView(
+                    text("Estimated full capacity from this charge ≈ ${fmtInt(s.estCapacity)} mAh", 12f, Pal.DIM),
+                    lp().apply { topMargin = dp(6) }
+                )
+            }
+            val detail = vbox().apply { visibility = View.GONE }
+            c.addView(detail)
+            c.setOnClickListener {
+                if (detail.visibility == View.VISIBLE) {
+                    detail.visibility = View.GONE
+                } else {
+                    if (detail.childCount == 0) buildHistoryDetail(detail, s)
+                    detail.visibility = View.VISIBLE
+                }
+            }
+            cols.add(c)
+        }
+    }
+
+    private fun buildHistoryDetail(box: LinearLayout, s: Session) {
+        val ch = ChartView(this)
+        ch.enabled.clear()
+        ch.enabled.addAll(listOf("W", "C", "P"))
+        ch.setData(s.pts)
+        box.addView(ch, lp(MATCH, dp(200)).apply { topMargin = dp(10) })
+        val legend = hbox().apply { gravity = Gravity.CENTER }
+        for (k in listOf("W", "C", "P")) {
+            val ser = ch.series.first { it.key == k }
+            legend.addView(text("● ${ser.label}", 11f, ser.color), lp(WRAP, WRAP).apply { setMargins(dp(6), 0, dp(6), 0) })
+        }
+        box.addView(legend, lp().apply { topMargin = dp(4) })
+        val btns = hbox()
+        btns.addView(button("Export CSV") {
+            Thread {
+                val p = History.exportCsv(this, listOf(s))
+                runOnUiThread { toast(if (p != null) "Saved to $p" else "Export failed") }
+            }.start()
+        }, lp(0, WRAP, 1f))
+        val btns0 = hbox()
+        btns0.addView(button("Set charger") {
+            pickChargerName(s.name) { n ->
+                s.name = n
+                Thread { History.save(this, s); runOnUiThread { loadHistory() } }.start()
+            }
+        }, lp(0, WRAP, 1f))
+        btns0.addView(button("Time / %") {
+            ch.pctMode = !ch.pctMode
+            ch.invalidate()
+        }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        box.addView(btns0, lp().apply { topMargin = dp(10) })
+        btns.addView(button("Delete") {
+            AlertDialog.Builder(this)
+                .setTitle("Delete this session?")
+                .setPositiveButton("Delete") { _, _ ->
+                    History.delete(this, s)
+                    loadHistory()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        box.addView(btns, lp().apply { topMargin = dp(10) })
+    }
+
+    // ================= HEALTH =================
+
+    private fun buildHealth(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        healthBox = vbox()
+        col.addView(healthBox)
+        return col
+    }
+
+    private fun loadHealth() {
+        Thread {
+            val h = reader.readHealth()
+            val hist = History.list(this)
+            runOnUiThread {
+                health = h
+                historyCache = hist
+                h["fg_asoc"]?.toDoubleOrNull()?.takeIf { it in 1.0..120.0 }?.let { prefs.logAsoc(it) }
+                renderHealth(h, hist)
+                updateHealthMini(h)
+                applyProtectState()
+                updateLive()
+            }
+        }.start()
+    }
+
+    private fun designMah(h: Map<String, String>): Double {
+        if (prefs.designMah > 0) return prefs.designMah.toDouble()
+        val model = modelDesignMah()
+        if (model > 0) return model.toDouble()
+        val d = h["charge_full_design"]?.toDoubleOrNull() ?: return Double.NaN
+        return if (d > 100000) d / 1000.0 else if (d > 0) d else Double.NaN
+    }
+
+    /** Full capacity estimated from Android's charge counter (works without root). */
+    private fun counterCapacity(h: Map<String, String>): Double {
+        val cc = h["chargeCounter"]?.toDoubleOrNull() ?: return Double.NaN
+        val p = h["pct"]?.toDoubleOrNull() ?: return Double.NaN
+        if (p < 15) return Double.NaN
+        val mah = if (cc > 100000) cc / 1000.0 else cc
+        return mah / (p / 100.0)
+    }
+
+    private fun cycles(h: Map<String, String>): String =
+        h["battery_cycle"]?.ifBlank { null } ?: h["androidCycles"] ?: "—"
+
+    /** Capacity measured by integrating current over saved + live sessions (each ≥ 10 % gained). */
+    class Measured(val mah: Double, val gained: Int, val sessions: Int) {
+        val ready: Boolean get() = gained >= 30 && !mah.isNaN()
+    }
+
+    private fun measured(hist: List<Session>): Measured {
+        val all = ArrayList<Session>()
+        Monitor.session?.let { all.add(it) }
+        all.addAll(hist)
+        var mah = 0.0
+        var gained = 0
+        var n = 0
+        for (s in all.take(20)) {
+            if (s.gained < 10 || s.mAh <= 0) continue
+            mah += s.mAh; gained += s.gained; n++
+        }
+        return Measured(if (gained > 0) mah / gained * 100.0 else Double.NaN, gained, n)
+    }
+
+    /** Is the system charge-counter estimate believable for this battery? */
+    private fun counterPlausible(h: Map<String, String>): Boolean {
+        val cap = counterCapacity(h)
+        val design = designMah(h)
+        if (cap.isNaN() || design.isNaN()) return false
+        val ratio = cap / design
+        val cyc = cycles(h).toIntOrNull() ?: 0
+        if (ratio > 1.12) return false
+        if (ratio < 0.70 && cyc < 400) return false   // e.g. 53 % after 13 cycles – not real
+        return true
+    }
+
+    private fun healthPct(h: Map<String, String>): Pair<Double, String> {
+        val asoc = h["fg_asoc"]?.toDoubleOrNull()
+        if (asoc != null && asoc in 1.0..120.0) return Pair(asoc, "Samsung fuel gauge (fg_asoc)")
+        val full = h["charge_full"]?.toDoubleOrNull()
+        val des = h["charge_full_design"]?.toDoubleOrNull()
+        if (full != null && des != null && des > 0 && full != des) return Pair(full / des * 100, "charge_full ÷ design")
+        val design = designMah(h)
+        val m = measured(historyCache)
+        if (m.ready && !design.isNaN()) {
+            return Pair(m.mah / design * 100, "measured from ${m.sessions} charges (${m.gained}% total)")
+        }
+        if (counterPlausible(h)) {
+            return Pair(counterCapacity(h) / design * 100, "system charge counter (estimate)")
+        }
+        val need = if (m.gained > 0) " – ${m.gained}% of 30% collected" else ""
+        return Pair(Double.NaN, "measuring… charge from below 40% to 100% once$need")
+    }
+
+    private fun updateHealthMini(h: Map<String, String>) {
+        val (pct, src) = healthPct(h)
+        val design = designMah(h)
+        liveHealthPct.text = valU(fmt(pct, 0), "%")
+        liveHealthSub.text = if (pct.isNaN()) src.replaceFirstChar { it.uppercase() } else "Real capacity ≈ ${fmtInt(design * pct / 100)} / ${fmtInt(design)} mAh"
+        liveCycles.text = cycles(h)
+        liveHealthBarBg.post {
+            val w = if (pct.isNaN()) 0 else (liveHealthBarBg.width * (pct / 100.0).coerceIn(0.0, 1.0)).toInt()
+            liveHealthBar.layoutParams = FrameLayout.LayoutParams(w, MATCH)
+            liveHealthBar.background = roundBg(if (pct >= 80) Pal.GREEN else if (pct >= 70) Pal.AMBER else Pal.RED, 4f, null)
+        }
+    }
+
+    private fun renderHealth(h: Map<String, String>, hist: List<Session>) {
+        healthBox.removeAllViews()
+        val cols = split(healthBox)
+        val (pct, src) = healthPct(h)
+        val design = designMah(h)
+
+        val c = card()
+        cardTitle(c, "Battery health", if (Root.available == true) "root" else "no root")
+        c.addView(text(if (pct.isNaN()) "—" else valU(fmt(pct, 0), "%"), 44f, if (pct.isNaN() || pct >= 80) Pal.TEXT else Pal.AMBER, bold = true))
+        c.addView(text("Source: $src", 12f, Pal.DIM))
+        cols.add(c)
+
+        val d = card()
+        cardTitle(d, "Details")
+        fun row(k: String, v: String) {
+            val r = hbox().apply { setPadding(0, dp(7), 0, dp(7)) }
+            r.addView(text(k, 14f, Pal.MUTED), lp(0, WRAP, 1f))
+            r.addView(text(v, 14f, Pal.TEXT, bold = true))
+            d.addView(r)
+        }
+        row("Cycle count", cycles(h))
+        row("Design capacity", if (design.isNaN()) "set in Settings" else "${fmtInt(design)} mAh")
+        if (!pct.isNaN()) row("Estimated real capacity", "${fmtInt(design * pct / 100)} mAh")
+        h["chargeCounter"]?.toDoubleOrNull()?.let { cc ->
+            row("Charge counter now", "${fmtInt(if (cc > 100000) cc / 1000.0 else cc)} mAh")
+        }
+        val capCc = counterCapacity(h)
+        if (!capCc.isNaN()) row(
+            "Reported by system (charge counter)",
+            "≈ ${fmtInt(capCc)} mAh" + if (counterPlausible(h)) "" else " ⚠"
+        )
+        val m = measured(hist)
+        row(
+            "Measured from charging",
+            when {
+                m.ready -> "${fmtInt(m.mah)} mAh"
+                m.gained > 0 -> "≈ ${fmtInt(m.mah)} mAh (${m.gained}/30%)"
+                else -> "needs a ≥10% charge"
+            }
+        )
+        val fullV = h["fg_full_voltage"]?.toDoubleOrNull()
+        if (fullV != null && fullV > 0) row("Full charge voltage", "${fmt(if (fullV > 100) fullV / 1000 else fullV)} V")
+        h["batt_full_capacity"]?.takeIf { it.isNotBlank() }?.let { row("Charge limit node", it) }
+        row("Android health status", h["androidHealth"] ?: "—")
+        row("Technology", h["technology"]?.ifBlank { null } ?: "—")
+        row("Protect battery (85%)", when (h["protect"]?.trim()) { "1" -> "On"; "0" -> "Off"; else -> "—" })
+        cols.add(d)
+
+        if (Root.available != true && !counterCapacity(h).isNaN() && !counterPlausible(h)) {
+            val warn = card()
+            cardTitle(warn, "⚠ About the system value")
+            warn.addView(
+                text(
+                    "This device's charge counter reports about ${fmtInt(counterCapacity(h))} mAh for a full battery, which " +
+                        "isn't realistic with ${cycles(h)} cycles – many Samsung MediaTek tablets don't calibrate it. " +
+                        "ChargeLab ignores it and measures capacity from real charging current instead. " +
+                        "For the best result, charge once from below 40% to 100%.",
+                    13f, Pal.MUTED
+                )
+            )
+            cols.add(warn)
+        }
+        val note = card()
+        if (Root.available == true) note.addView(
+            text(
+                "Why your old app showed 100%: charge_full and charge_full_design are both 4 500 000 µAh on this kernel, " +
+                    "so dividing them always gives 100%. ChargeLab reads Samsung's fuel-gauge value (fg_asoc) instead, and " +
+                    "also measures capacity from real charges (mAh added ÷ % gained).",
+                13f, Pal.MUTED
+            )
+        )
+        if (Root.available == true) cols.add(note)
+
+        val raw = card()
+        cardTitle(raw, "Diagnostics")
+        val out = text("", 11f, Pal.MUTED).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            visibility = View.GONE
+        }
+        val btns = hbox()
+        btns.addView(button("Show raw sysfs") {
+            out.visibility = View.VISIBLE
+            out.text = "Reading…"
+            Thread {
+                val dump = reader.rawDump()
+                runOnUiThread { out.text = dump }
+            }.start()
+        }, lp(0, WRAP, 1f))
+        btns.addView(button("Copy") {
+            val cm = getSystemService(ClipboardManager::class.java)
+            cm.setPrimaryClip(ClipData.newPlainText("ChargeLab sysfs", out.text))
+            toast("Copied")
+        }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        raw.addView(btns)
+        if (Root.available == false) {
+            raw.addView(button("Retry root access") {
+                Root.reset()
+                loadHealth()
+            }, lp().apply { topMargin = dp(8) })
+        }
+        raw.addView(out, lp().apply { topMargin = dp(10) })
+        cols.add(raw)
+        cols.add(trendCard(h, hist))
+    }
+
+    private fun setProtect(on: Boolean) {
+        Thread {
+            val ok = BatteryReader.setProtectBattery(on)
+            runOnUiThread {
+                toast(if (ok) "Protect battery ${if (on) "on" else "off"}" else "Needs root")
+                for (sw in protectSwitches) {
+                    sw.setOnCheckedChangeListener(null)
+                    sw.isChecked = on && ok
+                    sw.setOnCheckedChangeListener { _, b -> setProtect(b) }
+                }
+            }
+        }.start()
+    }
+
+    // ================= SETTINGS =================
+
+    private fun buildSettings(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val cols = split(col)
+
+        val mon = card()
+        cardTitle(mon, "Monitoring")
+        switchRow(mon, "Auto-start on plug-in", "Runs quietly in the background and starts a session when you plug in. Also starts after reboot.", prefs.autoStart) {
+            prefs.autoStart = it
+            if (it && !Monitor.running) MonitorService.start(this)
+        }
+        divider(mon)
+        cycleRow(mon, "Refresh rate", "While charging", listOf(500, 1000, 2000, 5000), { prefs.intervalMs },
+            { if (it < 1000) "${it / 1000.0} s" else "${it / 1000} s" }) { prefs.intervalMs = it }
+        divider(mon)
+        switchRow(mon, "Smooth power reading", "Averages the big watts number", prefs.smoothing) { prefs.smoothing = it }
+        divider(mon)
+        switchRow(mon, "Invert current sign", "Use if charging shows negative values", prefs.invertCurrent) {
+            prefs.invertCurrent = it
+        }
+        divider(mon)
+        cycleRow(mon, "Current unit", "Auto works for most devices; change if amps look 1000× off",
+            listOf(0, 1, 2), { prefs.currentUnit }, { listOf("Auto", "mA", "µA")[it] }) { prefs.currentUnit = it }
+        cols.add(mon)
+
+        val al = card()
+        cardTitle(al, "Alerts")
+        switchRow(al, "Battery temperature alert", null, prefs.tempAlert) { prefs.tempAlert = it }
+        cycleRow(al, "Temperature limit", null, (36..46).toList(), { prefs.tempLimit }, { "$it °C" }) {
+            prefs.tempLimit = it
+        }
+        divider(al)
+        switchRow(al, "Target % alert", "Notify so you can unplug", prefs.targetAlert) { prefs.targetAlert = it }
+        cycleRow(al, "Target", null, listOf(60, 65, 70, 75, 80, 85, 90, 95, 100), { prefs.targetPct }, { "$it%" }) {
+            prefs.targetPct = it
+        }
+        divider(al)
+        switchRow(al, "Alert when full", null, prefs.fullAlert) { prefs.fullAlert = it }
+        cols.add(al)
+
+        val bat = card()
+        cardTitle(bat, "Battery")
+        protectSwitches.add(
+            switchRow(bat, "Protect battery", "Samsung's 85% charge limit (needs root)", false) { on -> setProtect(on) }
+        )
+        divider(bat)
+        val auto = modelDesignMah()
+        cycleRow(bat, "Design capacity", "Used for health without root",
+            listOf(0, 3000, 4000, 4300, 4500, 5000, 5100, 6000, 7040, 8000, 10090), { prefs.designMah },
+            { if (it == 0) (if (auto > 0) "Auto · $auto mAh" else "Auto") else "$it mAh" }) {
+            prefs.designMah = it
+            loadHealth()
+        }
+        divider(bat)
+        switchRow(bat, "Keep screen on", "While ChargeLab is open", prefs.keepScreenOn) {
+            prefs.keepScreenOn = it; applyScreenOn()
+        }
+        cols.add(bat)
+
+        val ap = card()
+        cardTitle(ap, "Appearance")
+        cycleRow(ap, "Theme", null, listOf(0, 1, 2), { prefs.themeMode },
+            { listOf("Follow system", "Dark (AMOLED)", "Light")[it] }) {
+            prefs.themeMode = it
+            window.decorView.post { rebuildUi() }
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            divider(ap)
+            switchRow(ap, "Material You colours", "Accent colours from your wallpaper", prefs.dynamicColor) {
+                prefs.dynamicColor = it
+                window.decorView.post { rebuildUi() }
+            }
+        }
+        cols.add(ap)
+
+        val ov = card()
+        cardTitle(ov, "Overlay, widget & tile")
+        switchRow(ov, "Floating overlay", "Live watts bubble over other apps · drag to move, tap to open", prefs.overlay) { on ->
+            prefs.overlay = on
+            if (on && !Monitor.running) MonitorService.start(this)
+            if (on && !Settings.canDrawOverlays(this) && Root.available == true) {
+                // rooted: grant 'Appear on top' directly
+                Thread {
+                    Root.exec("appops set $packageName SYSTEM_ALERT_WINDOW allow")
+                    runOnUiThread { toast(if (Settings.canDrawOverlays(this)) "Permission granted with root" else "Please allow 'Appear on top'") }
+                }.start()
+            } else if (on && !Settings.canDrawOverlays(this)) {
+                toast("Allow ChargeLab to display over other apps")
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                }
+            }
+        }
+        switchRow(ov, "Overlay only while charging", null, prefs.overlayOnlyCharging) { prefs.overlayOnlyCharging = it }
+        overlayStatusTv = text("", 12f, Pal.DIM).apply { setPadding(0, dp(2), 0, dp(6)) }
+        ov.addView(overlayStatusTv)
+        ov.addView(button("Test overlay") {
+            val err = Overlay.test(this)
+            if (err == null) toast("Test bubble shown for 6 s – go to your home screen to see it")
+            else AlertDialog.Builder(this).setTitle("Overlay failed").setMessage(err).setPositiveButton("OK", null).show()
+        }, lp().apply { bottomMargin = dp(6) })
+        divider(ov)
+        ov.addView(text(
+            "Widget: long-press your home screen → Widgets → ChargeLab.\n" +
+                "Quick Settings tile: swipe down → edit (✎) → drag ChargeLab in. Tap the tile to start/stop monitoring, long-press to open the app.",
+            13f, Pal.MUTED
+        ), lp().apply { topMargin = dp(8) })
+        cols.add(ov)
+
+        val ch = card()
+        cardTitle(ch, "Chargers")
+        switchRow(ch, "Remember last charger", "New sessions get the charger name you used last", prefs.rememberCharger) {
+            prefs.rememberCharger = it
+        }
+        cols.add(ch)
+
+        val data = card()
+        cardTitle(data, "Backup & data")
+        data.addView(button("Backup to Downloads") {
+            Thread {
+                val p = Backup.export(this)
+                runOnUiThread { toast(if (p != null) "Saved to $p" else "Backup failed") }
+            }.start()
+        })
+        data.addView(button("Restore from backup file") {
+            try {
+                startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_RESTORE
+                )
+            } catch (_: Exception) {
+                toast("No file picker available")
+            }
+        }, lp().apply { topMargin = dp(8) })
+        data.addView(button("Reset battery drain stats") {
+            Drain.clearSaved(this)
+            updateLive()
+            toast("Drain stats reset")
+        }, lp().apply { topMargin = dp(8) })
+        cols.add(data)
+
+        val up = card()
+        cardTitle(up, "App updates", "installed ${Updater.currentName(this)}")
+        updateStatusTv = text("", 12f, Pal.DIM).apply { setPadding(0, 0, 0, dp(6)) }
+        up.addView(updateStatusTv)
+        val urlRow = vbox().apply { setPadding(0, dp(8), 0, dp(8)) }
+        urlRow.addView(text("Update address", 15f))
+        updateUrlTv = text("", 12f, Pal.GREEN)
+        urlRow.addView(updateUrlTv)
+        urlRow.setOnClickListener { editUpdateUrl() }
+        up.addView(urlRow)
+        divider(up)
+        switchRow(up, "Check automatically", "Every 12 hours in the background", prefs.updateAuto) { prefs.updateAuto = it }
+        switchRow(up, "Install automatically (root)", "Rooted phones update silently; others get a notification", prefs.updateAutoInstall) {
+            prefs.updateAutoInstall = it
+        }
+        up.addView(button("Check for updates now") { checkForUpdate() }, lp().apply { topMargin = dp(8) })
+        cols.add(up)
+        refreshUpdateStatus()
+
+        val sys = card()
+        cardTitle(sys, "System")
+        sys.addView(text(
+            "Samsung can stop background apps. Allow ChargeLab to run unrestricted so auto-start keeps working.",
+            13f, Pal.MUTED
+        ))
+        sys.addView(button("Allow background running") { askIgnoreBatteryOpt() }, lp().apply { topMargin = dp(10) })
+        sys.addView(button("Notification settings") {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }, lp().apply { topMargin = dp(8) })
+        cols.add(sys)
+
+        col.addView(text("ChargeLab ${appVersion()} · Galaxy Note 20 Ultra & Galaxy Tab A9 · ${android.os.Build.MODEL}", 11f, Pal.DIM).apply {
+            gravity = Gravity.CENTER
+        }, lp().apply { topMargin = dp(10) })
+        return col
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askIgnoreBatteryOpt() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            toast("Already allowed")
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    // ---- updates ----
+
+    private fun refreshUpdateStatus() {
+        val last = prefs.lastUpdateCheck
+        val lastTxt = if (last == 0L) "never" else SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(last))
+        updateStatusTv?.text = "Build ${Updater.currentCode(this)} · last check: $lastTxt" +
+            (if (Updater.status.isNotBlank()) "\n${Updater.status}" else "")
+        updateUrlTv?.text = prefs.updateUrl.ifBlank { "Not set – tap to choose (GitHub, your website or Nextcloud)" }
+    }
+
+    private fun editUpdateUrl() {
+        val et = android.widget.EditText(this).apply {
+            setText(prefs.updateUrl)
+            hint = "https://…/update.json"
+            setSingleLine()
+            textSize = 13f
+        }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) }
+        AlertDialog.Builder(this)
+            .setTitle("Update address")
+            .setMessage(
+                "Address of update.json. Examples:\n\n" +
+                    "• GitHub (repository must be public):\n${Updater.GITHUB_URL}\n\n" +
+                    "• Your website:\nhttps://tkchauffeur.co.uk/chargingapp/update/update.json\n\n" +
+                    "• Nextcloud read-only share (folder link …/s/TOKEN):\nhttps://YOUR-CLOUD/public.php/dav/files/TOKEN/update.json"
+            )
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.updateUrl = et.text.toString().trim()
+                refreshUpdateStatus()
+            }
+            .setNeutralButton("Use GitHub") { _, _ ->
+                prefs.updateUrl = Updater.GITHUB_URL
+                refreshUpdateStatus()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun checkForUpdate() {
+        val url = prefs.updateUrl
+        if (url.isBlank()) {
+            editUpdateUrl(); return
+        }
+        updateStatusTv?.text = "Checking…"
+        Thread {
+            try {
+                val info = Updater.fetch(url)
+                prefs.lastUpdateCheck = System.currentTimeMillis()
+                runOnUiThread {
+                    if (info.code <= Updater.currentCode(this)) {
+                        Updater.status = "Up to date ✓"
+                        refreshUpdateStatus()
+                        toast("You have the latest version")
+                    } else {
+                        Updater.status = "Version ${info.name} available"
+                        refreshUpdateStatus()
+                        AlertDialog.Builder(this)
+                            .setTitle("Update to ${info.name}?")
+                            .setMessage(info.notes.ifBlank { "A new version of ChargeLab is available." })
+                            .setPositiveButton("Download & install") { _, _ -> downloadAndInstall(info) }
+                            .setNegativeButton("Later", null)
+                            .show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Updater.status = "Check failed: ${e.message}"
+                    refreshUpdateStatus()
+                    AlertDialog.Builder(this).setTitle("Update check failed")
+                        .setMessage("${e.javaClass.simpleName}: ${e.message}\n\nAddress: $url")
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadAndInstall(info: Updater.Info) {
+        Thread {
+            try {
+                val f = Updater.download(this, info) { pct -> runOnUiThread { updateStatusTv?.text = "Downloading ${info.name}… $pct%" } }
+                runOnUiThread {
+                    updateStatusTv?.text = "Installing ${info.name}…"
+                    startInstall(f)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Updater.status = "Download failed: ${e.message}"
+                    refreshUpdateStatus()
+                    toast("Download failed: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun startInstall(f: java.io.File) {
+        if (Root.available == true) {
+            Thread {
+                val err = Updater.installRoot(this, f)
+                // on success the app is replaced and restarted by Android
+                if (err != null) runOnUiThread {
+                    toast("Root install failed – using the normal installer")
+                    sessionInstall(f)
+                }
+            }.start()
+        } else sessionInstall(f)
+    }
+
+    private fun sessionInstall(f: java.io.File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            toast("Allow ChargeLab to install updates, then tap Install again")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+            return
+        }
+        Thread {
+            try {
+                Updater.installSession(this, f)
+            } catch (e: Exception) {
+                runOnUiThread { toast("Install failed: ${e.message}") }
+            }
+        }.start()
+    }
+
+    // ---- v2.0 helpers ----
+
+    private fun capacityGuess(): Double {
+        val m = measured(historyCache)
+        if (m.ready) return m.mah
+        val (pct, _) = healthPct(health)
+        val design = designMah(health)
+        if (!pct.isNaN() && !design.isNaN()) return design * pct / 100
+        return design
+    }
+
+    private fun pickChargerName(current: String, onPick: (String) -> Unit) {
+        val names = History.names(historyCache).toMutableList()
+        if (prefs.lastCharger.isNotBlank() && prefs.lastCharger !in names) names.add(0, prefs.lastCharger)
+        val items = (names + listOf("➕ New name…", "✖ No name")).toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Which charger / cable?")
+            .setItems(items) { _, which ->
+                when {
+                    which < names.size -> onPick(names[which])
+                    which == names.size -> {
+                        val et = android.widget.EditText(this).apply {
+                            setText(current); hint = "e.g. Samsung 25W + short cable"
+                            setSingleLine()
+                        }
+                        val pad = dp(20)
+                        val box = FrameLayout(this).apply { setPadding(pad, dp(8), pad, 0); addView(et) }
+                        AlertDialog.Builder(this)
+                            .setTitle("Charger name")
+                            .setView(box)
+                            .setPositiveButton("Save") { _, _ -> onPick(et.text.toString().trim()) }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    else -> onPick("")
+                }
+            }
+            .show()
+    }
+
+    private fun renderChargerStats(list: List<Session>) {
+        val stats = History.chargerStats(list)
+        val c = card()
+        cardTitle(c, "Charger comparison", if (stats.isEmpty()) "" else "${stats.size} chargers")
+        if (stats.isEmpty()) {
+            c.addView(text("Name your charger on the Live tab while charging (🔌 chip). After a few charges you'll see which charger and cable is fastest.", 13f, Pal.MUTED))
+        } else {
+            val best = stats.first()
+            for ((i, st) in stats.withIndex()) {
+                if (i > 0) divider(c)
+                val r = vbox().apply { setPadding(0, dp(8), 0, dp(8)) }
+                val top = hbox()
+                top.addView(text((if (st === best && stats.size > 1) "🏆 " else "") + st.name, 15f, Pal.TEXT, bold = true), lp(0, WRAP, 1f))
+                top.addView(text("${st.count}×", 12f, Pal.DIM))
+                r.addView(top)
+                val row = hbox()
+                stat(row, "Avg", 15f).text = valU(fmt(st.avgW, 1), "W")
+                stat(row, "Peak", 15f).text = valU(fmt(st.peakW, 1), "W")
+                stat(row, "Per 10%", 15f).text = valU(fmt(st.minPer10, 1), "min")
+                stat(row, "Max temp", 15f).text = valU(fmt(st.maxTemp, 1), "°C")
+                r.addView(row, lp().apply { topMargin = dp(4) })
+                c.addView(r)
+            }
+        }
+        historyList.addView(c)
+    }
+
+    private fun trendCard(h: Map<String, String>, hist: List<Session>): View {
+        val c = card()
+        val design = designMah(h)
+        val asocLog = prefs.asocLog()
+        val useRoot = asocLog.size >= 2 && !design.isNaN()
+        cardTitle(c, "Capacity trend", if (useRoot) "fuel gauge, daily" else "measured per charge")
+        val tv = TrendView(this)
+        tv.design = design
+        tv.points = if (useRoot) asocLog.map { Pair(it.first, design * it.second / 100.0) }
+        else hist.filter { it.gained >= 20 && it.mAh > 0 }.sortedBy { it.start }
+            .map { Pair(it.start, it.mAh / (it.gained / 100.0)) }
+        c.addView(tv, lp(MATCH, dp(170)))
+        return c
+    }
+
+    @Deprecated("Activity result API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_RESTORE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                val n = Backup.import(this, uri)
+                runOnUiThread {
+                    toast(if (n >= 0) "Restored $n sessions" else "Not a ChargeLab backup")
+                    rebuildUi()
+                    loadHistory()
+                }
+            }.start()
+        }
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (_: Exception) {
+        ""
+    }
+}

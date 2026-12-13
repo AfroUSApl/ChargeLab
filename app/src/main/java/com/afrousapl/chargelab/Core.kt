@@ -1,0 +1,299 @@
+package com.afrousapl.chargelab
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.BufferedReader
+import java.io.OutputStreamWriter
+
+/** User settings. */
+class Prefs(ctx: Context) {
+    private val sp: SharedPreferences =
+        ctx.applicationContext.getSharedPreferences("chargelab", Context.MODE_PRIVATE)
+
+    private fun b(k: String, d: Boolean) = sp.getBoolean(k, d)
+    private fun setB(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
+    private fun i(k: String, d: Int) = sp.getInt(k, d)
+    private fun setI(k: String, v: Int) = sp.edit().putInt(k, v).apply()
+
+    var intervalMs: Int
+        get() = i("interval", 1000)
+        set(v) = setI("interval", v)
+    var autoStart: Boolean
+        get() = b("auto", true)
+        set(v) = setB("auto", v)
+    var invertCurrent: Boolean
+        get() = b("invert", false)
+        set(v) = setB("invert", v)
+    var tempAlert: Boolean
+        get() = b("tempAlert", true)
+        set(v) = setB("tempAlert", v)
+    var tempLimit: Int
+        get() = i("tempLimit", 40)
+        set(v) = setI("tempLimit", v)
+    var targetAlert: Boolean
+        get() = b("targetAlert", false)
+        set(v) = setB("targetAlert", v)
+    var targetPct: Int
+        get() = i("targetPct", 80)
+        set(v) = setI("targetPct", v)
+    var fullAlert: Boolean
+        get() = b("fullAlert", true)
+        set(v) = setB("fullAlert", v)
+    var keepScreenOn: Boolean
+        get() = b("screenOn", false)
+        set(v) = setB("screenOn", v)
+    var smoothing: Boolean
+        get() = b("smooth", true)
+        set(v) = setB("smooth", v)
+    /** 0 = auto, 1 = mA, 2 = µA */
+    var currentUnit: Int
+        get() = i("currentUnit", 0)
+        set(v) = setI("currentUnit", v)
+    /** 0 = auto (by model / kernel) */
+    var designMah: Int
+        get() = i("designMah", 0)
+        set(v) = setI("designMah", v)
+    /** 0 = follow system, 1 = dark (AMOLED), 2 = light */
+    var themeMode: Int
+        get() = i("themeMode", 1)
+        set(v) = setI("themeMode", v)
+    var dynamicColor: Boolean
+        get() = b("dynamic", false)
+        set(v) = setB("dynamic", v)
+    var overlay: Boolean
+        get() = b("overlay", false)
+        set(v) = setB("overlay", v)
+    var overlayOnlyCharging: Boolean
+        get() = b("overlayCharging", true)
+        set(v) = setB("overlayCharging", v)
+    var overlayX: Int
+        get() = i("overlayX", 40)
+        set(v) = setI("overlayX", v)
+    var overlayY: Int
+        get() = i("overlayY", 200)
+        set(v) = setI("overlayY", v)
+    var rememberCharger: Boolean
+        get() = b("rememberCharger", true)
+        set(v) = setB("rememberCharger", v)
+    var lastCharger: String
+        get() = sp.getString("lastCharger", "") ?: ""
+        set(v) = sp.edit().putString("lastCharger", v).apply()
+    var chartPctMode: Boolean
+        get() = b("chartPct", false)
+        set(v) = setB("chartPct", v)
+    /** Daily fuel-gauge health log (root): list of (timestamp, %). */
+    fun asocLog(): List<Pair<Long, Double>> =
+        (sp.getString("asocLog", "") ?: "").split(";").mapNotNull { e ->
+            val p = e.split(":")
+            val t = p.getOrNull(0)?.toLongOrNull()
+            val v = p.getOrNull(1)?.toDoubleOrNull()
+            if (t != null && v != null) Pair(t, v) else null
+        }
+
+    fun logAsoc(v: Double) {
+        val now = System.currentTimeMillis()
+        val list = asocLog().toMutableList()
+        if (list.isNotEmpty() && list.last().first / 86_400_000L == now / 86_400_000L) list[list.size - 1] = Pair(now, v)
+        else list.add(Pair(now, v))
+        sp.edit().putString("asocLog", list.takeLast(365).joinToString(";") { "${it.first}:${it.second}" }).apply()
+    }
+
+    /** Overlay position as a fraction (0..1) of the free screen area, so it survives rotation. */
+    var overlayFx: Float
+        get() = sp.getFloat("overlayFx", -1f)
+        set(v) = sp.edit().putFloat("overlayFx", v).apply()
+    var overlayFy: Float
+        get() = sp.getFloat("overlayFy", -1f)
+        set(v) = sp.edit().putFloat("overlayFy", v).apply()
+    var updateUrl: String
+        get() = sp.getString("updateUrl", "") ?: ""
+        set(v) = sp.edit().putString("updateUrl", v).apply()
+    var updateAuto: Boolean
+        get() = b("updateAuto", true)
+        set(v) = setB("updateAuto", v)
+    var updateAutoInstall: Boolean
+        get() = b("updateAutoInstall", false)
+        set(v) = setB("updateAutoInstall", v)
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+    var chartSeries: String
+        get() = sp.getString("series", "W,C") ?: "W,C"
+        set(v) = sp.edit().putString("series", v).apply()
+}
+
+/**
+ * One persistent `su` shell. Every call writes a command and reads the output up to a
+ * unique end marker, so we don't spawn a new process for every reading.
+ */
+object Root {
+    private var proc: Process? = null
+    private var writer: OutputStreamWriter? = null
+    private var reader: BufferedReader? = null
+
+    /** null = not tried yet, true = granted, false = no root / denied */
+    @Volatile
+    var available: Boolean? = null
+        private set
+
+    @Synchronized
+    fun exec(cmd: String): List<String>? {
+        if (available == false) return null
+        try {
+            if (proc == null) {
+                val p = ProcessBuilder("su").redirectErrorStream(true).start()
+                proc = p
+                writer = OutputStreamWriter(p.outputStream)
+                reader = p.inputStream.bufferedReader()
+            }
+            val marker = "__CL_END_" + System.nanoTime() + "__"
+            val w = writer!!
+            w.write(cmd)
+            w.write("\necho $marker\n")
+            w.flush()
+            val out = ArrayList<String>()
+            val r = reader!!
+            while (true) {
+                val line = r.readLine()
+                if (line == null) {
+                    close()
+                    available = false
+                    return null
+                }
+                if (line == marker) break
+                if (line.endsWith(marker)) {
+                    out.add(line.substring(0, line.length - marker.length))
+                    break
+                }
+                out.add(line)
+            }
+            available = true
+            return out
+        } catch (e: Exception) {
+            close()
+            available = false
+            return null
+        }
+    }
+
+    /** Parse "key=value" lines into a map (first '=' splits). */
+    fun execMap(cmd: String): Map<String, String>? {
+        val lines = exec(cmd) ?: return null
+        val m = HashMap<String, String>()
+        for (l in lines) {
+            val idx = l.indexOf('=')
+            if (idx > 0) m[l.substring(0, idx).trim()] = l.substring(idx + 1).trim()
+        }
+        return m
+    }
+
+    @Synchronized
+    fun reset() {
+        close()
+        available = null
+    }
+
+    private fun close() {
+        try {
+            writer?.close()
+        } catch (_: Exception) {
+        }
+        try {
+            proc?.destroy()
+        } catch (_: Exception) {
+        }
+        proc = null
+        writer = null
+        reader = null
+    }
+}
+
+/** One live reading. NaN = not available. */
+data class Sample(
+    val t: Long,
+    val pct: Int,
+    val volt: Double,
+    val amp: Double,
+    val watt: Double,
+    val battTemp: Double,
+    val chgTemp: Double,
+    val cpuTemp: Double,
+    val inputAmp: Double,
+    val step: Int,
+    val ttfSec: Long,
+    val plugged: Int,
+    val charging: Boolean,
+    val full: Boolean,
+    val charger: String,
+    val viaRoot: Boolean,
+    val chargerMaxW: Double = Double.NaN,
+    val cycles: Int = -1,
+    val counterMah: Double = Double.NaN,
+)
+
+/** Main-thread shared state between the service and the UI. */
+object Monitor {
+    var running = false
+    var last: Sample? = null
+    var session: Session? = null
+    var smoothW = Double.NaN
+    /** Summary of the last unplugged period, shown after plugging in. */
+    var lastDrain: String = ""
+    private val listeners = LinkedHashSet<() -> Unit>()
+
+    fun addListener(l: () -> Unit) {
+        listeners.add(l)
+    }
+
+    fun removeListener(l: () -> Unit) {
+        listeners.remove(l)
+    }
+
+    fun changed() {
+        for (l in listeners.toList()) {
+            try {
+                l()
+            } catch (_: Exception) {
+            }
+        }
+    }
+}
+
+fun fmt(d: Double, dec: Int = 2): String =
+    if (d.isNaN() || d.isInfinite()) "—" else String.format(java.util.Locale.US, "%.${dec}f", d)
+
+fun fmtDur(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
+    else String.format(java.util.Locale.US, "%02d:%02d", m, sec)
+}
+
+fun fmtMin(sec: Long): String {
+    if (sec <= 0) return "—"
+    val m = (sec + 59) / 60
+    return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
+}
+
+/** Thousands separator with a thin space, e.g. 1 812 */
+fun fmtInt(v: Double): String {
+    if (v.isNaN()) return "—"
+    return String.format(java.util.Locale.US, "%,d", Math.round(v)).replace(',', ' ')
+}
+
+/** Known design capacities for auto mode. */
+fun modelDesignMah(): Int {
+    val m = android.os.Build.MODEL.uppercase()
+    return when {
+        m.startsWith("SM-X110") || m.startsWith("SM-X115") || m.startsWith("SM-X117") -> 5100 // Tab A9
+        m.startsWith("SM-X210") || m.startsWith("SM-X215") || m.startsWith("SM-X216") -> 7040 // Tab A9+
+        m.startsWith("SM-N986") || m.startsWith("SM-N985") -> 4500 // Note 20 Ultra
+        m.startsWith("SM-N981") || m.startsWith("SM-N980") -> 4300 // Note 20
+        else -> 0
+    }
+}
+
+val IS_TABLET_MODEL: Boolean
+    get() = android.os.Build.MODEL.uppercase().let { it.startsWith("SM-X") || it.startsWith("SM-T") || it.startsWith("SM-P") }
