@@ -1181,7 +1181,7 @@ class MainActivity : Activity() {
             .setMessage(
                 "Address of update.json. Examples:\n\n" +
                     "• GitHub (repository must be public):\n${Updater.GITHUB_URL}\n\n" +
-                    "• Your website:\nhttps://tkchauffeur.co.uk/chargingapp/update/update.json\n\n" +
+                    "• Your website:\nhttps://your-website.com/chargelab/update.json\n\n" +
                     "• Nextcloud read-only share (folder link …/s/TOKEN):\nhttps://YOUR-CLOUD/public.php/dav/files/TOKEN/update.json"
             )
             .setView(box)
