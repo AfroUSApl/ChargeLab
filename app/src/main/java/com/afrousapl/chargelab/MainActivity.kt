@@ -55,6 +55,10 @@ class MainActivity : Activity() {
     private lateinit var modeChip: TextView
     private var overlayStatusTv: TextView? = null
     private lateinit var insightTv: TextView
+    private var nightPhaseTv: TextView? = null
+    private var nightTimesTv: TextView? = null
+    private var nightMethodTv: TextView? = null
+    private var planBar: PlanBar? = null
     private var updateStatusTv: TextView? = null
     private var updateUrlTv: TextView? = null
     private lateinit var vStarted: TextView
@@ -117,7 +121,7 @@ class MainActivity : Activity() {
 
     private fun handleIntent(i: Intent?) {
         if (i?.action == Updater.ACTION_CHECK) {
-            selectTab(3)
+            selectTab(4)
             checkForUpdate()
             return
         }
@@ -174,6 +178,7 @@ class MainActivity : Activity() {
         navItems.clear()
         protectSwitches.clear()
         overlayStatusTv = null
+        nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
         updateStatusTv = null
         updateUrlTv = null
         AppTheme.apply(this, prefs)
@@ -231,11 +236,12 @@ class MainActivity : Activity() {
         pages.add(page(buildLive()))
         pages.add(page(buildHistory()))
         pages.add(page(buildHealth()))
+        pages.add(page(buildNight()))
         pages.add(page(buildSettings()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         main.addView(content, lp(MATCH, 0, 1f))
 
-        val labels = listOf("⚡\nLive", "☰\nHistory", "♥\nHealth", "⚙\nSettings")
+        val labels = listOf("⚡\nLive", "☰\nHistory", "♥\nHealth", "🌙\nNight", "⚙\nSettings")
         fun navItem(i: Int, l: String): TextView = text(l, 12f, Pal.DIM).apply {
             gravity = Gravity.CENTER
             setLineSpacing(0f, 1.15f)
@@ -287,6 +293,7 @@ class MainActivity : Activity() {
         when (i) {
             1 -> loadHistory()
             2 -> loadHealth()
+            3 -> updateNight()
         }
     }
 
@@ -490,6 +497,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetTextI18n")
     private fun updateLive() {
         if (!::ring.isInitialized) return
+        if (currentTab == 3) updateNight()
         overlayStatusTv?.text = "Status: " + (if (Monitor.running) Overlay.status else "Monitor service not running – tap Start on the Live tab") +
             "\nPermission seen by app: " + (if (Settings.canDrawOverlays(this)) "yes" else "no") +
             " · Android ${Build.VERSION.RELEASE}"
@@ -1086,29 +1094,10 @@ class MainActivity : Activity() {
         }
         cycleRow(cc, "Resume below", "Charging restarts when it drops this far", listOf(2, 3, 5, 10, 15), { prefs.limitGap },
             { "−$it%" }) { prefs.limitGap = it }
-        divider(cc)
-        switchRow(cc, "Smart overnight charging", "Hold at a lower level overnight, finish to 100% just before you need it", prefs.nightOn) {
-            prefs.nightOn = it
-        }
-        cycleRow(cc, "Hold at", null, listOf(60, 65, 70, 75, 80, 85, 90), { prefs.nightHold }, { "$it%" }) { prefs.nightHold = it }
-        switchRow(cc, "Ready by my next alarm", "Uses the alarm set in the Clock app", prefs.nightUseAlarm) { prefs.nightUseAlarm = it }
-        val readyRow = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
-        val readyTexts = vbox()
-        readyTexts.addView(text("Ready by", 15f))
-        readyTexts.addView(text("Used when no alarm is set (or alarm option off)", 12f, Pal.DIM))
-        readyRow.addView(readyTexts, lp(0, WRAP, 1f))
-        val readyTv = text(String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60), 15f, Pal.GREEN, bold = true).apply {
-            background = roundBg(Pal.GREEN_DARK, 14f, null)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-        }
-        readyRow.addView(readyTv)
-        readyRow.setOnClickListener {
-            android.app.TimePickerDialog(this, { _, h, m ->
-                prefs.nightReadyMin = h * 60 + m
-                readyTv.text = String.format(Locale.US, "%02d:%02d", h, m)
-            }, prefs.nightReadyMin / 60, prefs.nightReadyMin % 60, true).show()
-        }
-        cc.addView(readyRow)
+        cc.addView(text("Smart overnight charging (fast → slow → pause → full by your alarm) is in the 🌙 Night tab.", 12.5f, Pal.GREEN).apply {
+            setPadding(0, dp(8), 0, dp(4))
+            setOnClickListener { selectTab(3) }
+        })
         cc.addView(button("Test charge control") {
             toast("Pausing charging for 6 seconds…")
             Thread {
@@ -1307,6 +1296,140 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    // ---- 🌙 Night tab ----
+
+    private fun buildNight(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val cols = split(col)
+
+        val now = card()
+        cardTitle(now, "Tonight")
+        nightPhaseTv = text("", 20f, Pal.TEXT, bold = true)
+        now.addView(nightPhaseTv)
+        nightTimesTv = text("", 13f, Pal.MUTED).apply { setPadding(0, dp(4), 0, dp(8)) }
+        now.addView(nightTimesTv)
+        planBar = PlanBar(this).apply {
+            fastBelow = prefs.nightFastBelow; slowFrom = prefs.nightSlowFrom; hold = prefs.nightHold
+        }
+        now.addView(planBar, lp(MATCH, WRAP))
+        nightMethodTv = text("", 11.5f, Pal.DIM).apply { setPadding(0, dp(6), 0, 0) }
+        now.addView(nightMethodTv)
+        cols.add(now)
+
+        val set = card()
+        cardTitle(set, "Smart overnight charging", if (Root.available == true) "root ✓" else "needs root")
+        switchRow(set, "Enable", "Runs whenever your ready-by time is 1–14 hours away", prefs.nightOn) {
+            prefs.nightOn = it; updateNight()
+        }
+        divider(set)
+        switchRow(set, "Ready by my next alarm", "Uses the alarm set in the Clock app", prefs.nightUseAlarm) {
+            prefs.nightUseAlarm = it; updateNight()
+        }
+        val readyRow = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
+        val readyTexts = vbox()
+        readyTexts.addView(text("Ready by", 15f))
+        readyTexts.addView(text("Used when no alarm is set (or the alarm option is off)", 12f, Pal.DIM))
+        readyRow.addView(readyTexts, lp(0, WRAP, 1f))
+        val readyTv = text(String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60), 15f, Pal.GREEN, bold = true).apply {
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        }
+        readyRow.addView(readyTv)
+        readyRow.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                prefs.nightReadyMin = h * 60 + m
+                readyTv.text = String.format(Locale.US, "%02d:%02d", h, m)
+                updateNight()
+            }, prefs.nightReadyMin / 60, prefs.nightReadyMin % 60, true).show()
+        }
+        set.addView(readyRow)
+        divider(set)
+        fun syncBar() {
+            planBar?.apply { fastBelow = prefs.nightFastBelow; slowFrom = prefs.nightSlowFrom; hold = prefs.nightHold; invalidate() }
+            updateNight()
+        }
+        cycleRow(set, "Fast charge if plugged in below", "Low battery? Fast / super-fast first", listOf(10, 15, 20, 25, 30, 40, 50),
+            { prefs.nightFastBelow }, { "$it%" }) { prefs.nightFastBelow = it; syncBar() }
+        cycleRow(set, "Slow mode from", "Fast charging switches to slow here", listOf(40, 50, 55, 60, 65, 70, 75, 80),
+            { prefs.nightSlowFrom }, { "$it%" }) { prefs.nightSlowFrom = it; syncBar() }
+        cycleRow(set, "Pause at", "Waits here until it's time to finish", listOf(70, 75, 80, 85, 90, 95),
+            { prefs.nightHold }, { "$it%" }) { prefs.nightHold = it; syncBar() }
+        switchRow(set, "Finish to 100% in slow mode", "Gentler; starts the final top-up a bit earlier", prefs.nightFinishSlow) {
+            prefs.nightFinishSlow = it; updateNight()
+        }
+        cols.add(set)
+
+        val test = card()
+        cardTitle(test, "Check your phone")
+        test.addView(text("Plug in a fast charger, then run both tests once. Each takes a few seconds and always restores normal charging.", 13f, Pal.MUTED))
+        val tb = hbox()
+        tb.addView(button("Test slow mode") {
+            toast("Testing slow mode for 15 seconds…")
+            Thread {
+                val r = try { SlowMode.test(reader) } catch (e: Exception) { "Test failed: ${e.message}" }
+                runOnUiThread { AlertDialog.Builder(this).setTitle("Slow mode test").setMessage(r).setPositiveButton("OK", null).show(); updateNight() }
+            }.start()
+        }, lp(0, WRAP, 1f))
+        tb.addView(button("Test pause") {
+            toast("Pausing charging for 6 seconds…")
+            Thread {
+                val r = try { ChargeControl.test(reader) } catch (e: Exception) { "Test failed: ${e.message}" }
+                runOnUiThread { AlertDialog.Builder(this).setTitle("Pause test").setMessage(r).setPositiveButton("OK", null).show(); updateNight() }
+            }.start()
+        }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        test.addView(tb, lp().apply { topMargin = dp(10) })
+        cols.add(test)
+
+        val how = card()
+        cardTitle(how, "How it works")
+        how.addView(text(
+            "1. Plugged in really low? Fast or super-fast charging first.\n" +
+                "2. From your \"slow mode\" level, ChargeLab turns fast charging off, so less heat and stress.\n" +
+                "3. At the pause level charging stops while the charger stays connected.\n" +
+                "4. It resumes just in time (learned from your charges) to reach 100% by your alarm.\n\n" +
+                "Needs root. Turn off Samsung's own Protect battery / Adaptive charging so they don't fight over control. " +
+                "Charging always goes back to normal when you unplug, switch this off, stop monitoring or reboot.",
+            13f, Pal.MUTED
+        ))
+        cols.add(how)
+        updateNight()
+        return col
+    }
+
+    private fun updateNight() {
+        val phaseTv = nightPhaseTv ?: return
+        val s = Monitor.last
+        val plan = ChargeControl.plan
+        val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
+        planBar?.pct = s?.pct ?: -1
+        planBar?.invalidate()
+        val ready = ChargeControl.readyTime(this, prefs, System.currentTimeMillis())
+        val readySrc = if (prefs.nightUseAlarm && try {
+                getSystemService(android.app.AlarmManager::class.java).nextAlarmClock?.triggerTime == ready
+            } catch (_: Exception) { false }) "alarm" else "set time"
+        phaseTv.setTextColor(Pal.TEXT)
+        phaseTv.text = when {
+            !prefs.nightOn -> "Off"
+            Root.available != true -> "Needs root"
+            ChargeControl.unsafe -> "Disabled – not safe on this phone"
+            plan != null -> "🌙 " + plan.phase
+            s == null || s.plugged == 0 -> if (ready != null) "Ready – plug in tonight" else "Waiting for the night window"
+            else -> "Not active now"
+        }
+        if (plan != null) phaseTv.setTextColor(if (ChargeControl.paused) Pal.AMBER else Pal.GREEN)
+        nightTimesTv?.text = when {
+            !prefs.nightOn -> "Turn on Smart overnight charging below."
+            plan != null -> "Full by ${hm.format(Date(plan.ready))} (${if (plan.viaAlarm) "alarm" else "set time"}) · final top-up starts ≈ ${hm.format(Date(plan.resumeAt))}" +
+                (if (plan.lowStart) "\nPlugged in below ${prefs.nightFastBelow}% – fast charging first" else "")
+            ready != null -> "Next ready-by: ${hm.format(Date(ready))} ($readySrc). The plan starts when you plug in."
+            else -> "Runs when the ready-by time is 1–14 hours away (next alarm or ${String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60)})."
+        }
+        val sa = ChargeControl.slowAmps
+        nightMethodTv?.text = "Pause switch: ${ChargeControl.method?.label ?: "not checked yet"} · Slow switch: ${SlowMode.label}" +
+            (if (!sa.isNaN()) " · learned slow current ${fmt(sa, 2)} A" else "") +
+            " · last 20% ≈ ${fmt(ChargeControl.minPerPctHigh * 20, 0)} min (fast)"
     }
 
     // ---- updates ----

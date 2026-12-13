@@ -132,7 +132,7 @@ class Prefs(ctx: Context) {
         get() = b("nightOn", false)
         set(v) = setB("nightOn", v)
     var nightHold: Int
-        get() = i("nightHold", 80)
+        get() = i("nightHold", 85)
         set(v) = setI("nightHold", v)
     var nightUseAlarm: Boolean
         get() = b("nightAlarm", true)
@@ -141,6 +141,17 @@ class Prefs(ctx: Context) {
     var nightReadyMin: Int
         get() = i("nightReady", 7 * 60)
         set(v) = setI("nightReady", v)
+    /** start in fast mode only when the battery is below this % */
+    var nightFastBelow: Int
+        get() = i("nightFastBelow", 30)
+        set(v) = setI("nightFastBelow", v)
+    /** switch to slow mode from this % */
+    var nightSlowFrom: Int
+        get() = i("nightSlowFrom", 75)
+        set(v) = setI("nightSlowFrom", v)
+    var nightFinishSlow: Boolean
+        get() = b("nightFinishSlow", true)
+        set(v) = setB("nightFinishSlow", v)
     // ---- v2.2: alerts, report, cost ----
     var cableAlert: Boolean
         get() = b("cableAlert", true)

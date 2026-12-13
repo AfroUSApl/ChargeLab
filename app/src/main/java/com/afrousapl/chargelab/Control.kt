@@ -57,6 +57,7 @@ object ChargeControl {
 
     /** Always leave charging enabled (service start/stop, feature switched off, unplug). */
     fun release() {
+        SlowMode.restore()
         if (detected && method == null) return
         if (Root.available != true) return
         resume()
@@ -88,16 +89,45 @@ object ChargeControl {
         return if (dt in 3_600_000L..14 * 3_600_000L) t else null
     }
 
+    /** Tonight's plan, for the Night tab (null when no overnight plan is active). */
+    class Plan(
+        val ready: Long, val resumeAt: Long, val phase: String, val slow: Boolean,
+        val lowStart: Boolean, val viaAlarm: Boolean,
+    )
+
+    @Volatile var plan: Plan? = null
+    /** Battery % when the charger was connected (-1 = not plugged). */
+    @Volatile var startPct = -1
+    /** Learned charging current in slow mode (A), NaN until measured. */
+    @Volatile var slowAmps = Double.NaN
+    /** Battery capacity used for time estimates (mAh). */
+    @Volatile var capacityMah = 4500.0
+
+    /** Minutes needed to go from the pause level to 100 %. */
+    fun finishMinutes(prefs: Prefs): Double {
+        val need = (100 - prefs.nightHold).coerceAtLeast(1)
+        if (prefs.nightFinishSlow && SlowMode.available() && !slowAmps.isNaN() && slowAmps > 0.1) {
+            val mah = need / 100.0 * capacityMah
+            return mah / (slowAmps * 1000.0) * 60.0 * 1.35   // 1.35 = taper near 100 %
+        }
+        return need * minPerPctHigh * (if (prefs.nightFinishSlow && SlowMode.available()) 1.8 else 1.0)
+    }
+
     /** Called on the sampler thread after every reading. */
     fun evaluate(ctx: Context, s: Sample, prefs: Prefs) {
         val wanted = prefs.limitOn || prefs.nightOn
         if (unsafe) {
             if (paused) release()
+            SlowMode.restore()
+            plan = null
             reason = "Charge control disabled: this phone reports the charger as unplugged while paused"
             return
         }
         if (!wanted || Root.available != true) {
             if (paused) release()
+            SlowMode.restore()
+            plan = null
+            startPct = -1
             reason = if (wanted && Root.available != true) "Charge control needs root" else ""
             return
         }
@@ -107,27 +137,55 @@ object ChargeControl {
                 if (System.currentTimeMillis() - pausedAt < 15_000) unsafe = true
                 release()
             }
+            SlowMode.restore()
+            startPct = -1
+            plan = null
             reason = ""
             return
         }
+        if (startPct < 0) startPct = s.pct
         val now = System.currentTimeMillis()
         var target = if (prefs.limitOn) prefs.limitPct else 100
         var resumeAt = if (prefs.limitOn) prefs.limitPct - prefs.limitGap else 99
         var why = if (prefs.limitOn) "Charge limit ${prefs.limitPct}%" else ""
+        var slow = false
+        var newPlan: Plan? = null
         if (prefs.nightOn) {
             val ready = readyTime(ctx, prefs, now)
             if (ready != null) {
-                val needMs = ((100 - prefs.nightHold) * minPerPctHigh + 20) * 60_000
-                val startAt = ready - needMs.toLong()
-                if (now < startAt) {
-                    target = minOf(target, prefs.nightHold)
+                val hold = prefs.nightHold
+                val slowFrom = minOf(prefs.nightSlowFrom, hold)
+                val lowStart = startPct < prefs.nightFastBelow
+                val resumeTime = ready - ((finishMinutes(prefs) + 20) * 60_000).toLong()
+                val viaAlarm = prefs.nightUseAlarm && try {
+                    ctx.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime == ready
+                } catch (_: Exception) { false }
+                val phase: String
+                if (now < resumeTime) {
+                    target = minOf(target, hold)
                     resumeAt = target - 2
-                    why = "Overnight: holding at ${prefs.nightHold}% · resumes ${hm.format(Date(startAt))} · full by ${hm.format(Date(ready))}"
+                    // fast only when the charge started really low, and only until "slow from"
+                    slow = !(lowStart && s.pct < slowFrom)
+                    phase = when {
+                        paused || s.pct >= target -> "Paused at $target% until ${hm.format(Date(resumeTime))}"
+                        !slow -> "Fast charging (battery was low) until $slowFrom%"
+                        else -> "Slow charging to $target%"
+                    }
                 } else {
                     target = 100; resumeAt = 99
-                    why = "Overnight: finishing to 100% by ${hm.format(Date(ready))}"
+                    slow = prefs.nightFinishSlow
+                    phase = if (s.pct >= 100 || s.full) "Full – ready" else
+                        (if (slow) "Finishing to 100% (slow)" else "Finishing to 100%")
                 }
+                why = "🌙 $phase · full by ${hm.format(Date(ready))}"
+                newPlan = Plan(ready, resumeTime, phase, slow, lowStart, viaAlarm)
             }
+        }
+        plan = newPlan
+        // slow / fast mode
+        if (slow) SlowMode.enable() else SlowMode.restore()
+        if (SlowMode.active && !paused && !s.amp.isNaN() && s.amp > 0.05 && s.pct < 95) {
+            slowAmps = if (slowAmps.isNaN()) s.amp else slowAmps * 0.95 + s.amp * 0.05
         }
         if (target >= 100) {
             if (paused) release()
@@ -145,7 +203,7 @@ object ChargeControl {
         } else if (paused && s.pct <= resumeAt) {
             if (resume()) paused = false
         }
-        reason = if (paused) "⏸ Paused at ${s.pct}% – $why" else why
+        reason = if (paused && newPlan == null) "⏸ Paused at ${s.pct}% – $why" else why
     }
 
     /** Learn how long the last 20% usually takes, from saved charges. */
@@ -210,6 +268,7 @@ object Insights {
     fun explain(s: Sample, ses: Session?, w: Double): Pair<String, Int> {
         if (s.plugged == 0) return Pair("", 0)
         if (ChargeControl.paused) return Pair(ChargeControl.reason, 1)
+        if (SlowMode.active) return Pair("🌙 Slow mode on (overnight plan) – gentler on the battery", 1)
         if (s.full) return Pair("✓ Battery full", 0)
         if (!s.charging) return Pair("Charger connected but not charging – a charge limit or battery protection is active", 1)
         if (!s.battTemp.isNaN() && s.battTemp >= 40.0)
@@ -280,5 +339,78 @@ object Report {
     fun weekId(now: Long): Int {
         val c = Calendar.getInstance(); c.timeInMillis = now
         return c.get(Calendar.YEAR) * 100 + c.get(Calendar.WEEK_OF_YEAR)
+    }
+}
+
+
+/**
+ * Slow-charging switch (root). Prefers Samsung's kernel switch hv_disable (turns off fast /
+ * super-fast charging live); falls back to One UI's own "Fast charging" settings.
+ */
+object SlowMode {
+    private const val HV = "/sys/class/power_supply/battery/hv_disable"
+    /** 0 = none, 1 = hv_disable, 2 = One UI settings */
+    @Volatile private var kind = -1
+    @Volatile var active = false
+    private var savedFast = "1"
+    private var savedSuper = "1"
+
+    val label: String
+        get() = when (kind) { 1 -> "kernel hv_disable"; 2 -> "One UI fast-charging setting"; 0 -> "not available"; else -> "not checked yet" }
+
+    fun available(): Boolean = detect() > 0
+
+    fun detect(): Int {
+        if (kind >= 0) return kind
+        if (Root.available != true) return 0
+        val out = Root.exec("[ -w $HV ] && echo hv; echo \"afc=\$(settings get system adaptive_fast_charging)\"") ?: return 0
+        kind = when {
+            out.any { it.trim() == "hv" } -> 1
+            out.any { it.startsWith("afc=") && it.substringAfter("=").trim().let { v -> v == "0" || v == "1" } } -> 2
+            else -> 0
+        }
+        return kind
+    }
+
+    fun enable() {
+        if (active) return
+        when (detect()) {
+            1 -> if (Root.exec("echo 1 > $HV") != null) active = true
+            2 -> {
+                val out = Root.exec(
+                    "echo \"f=\$(settings get system adaptive_fast_charging)\"; echo \"s=\$(settings get system super_fast_charging)\""
+                ) ?: return
+                savedFast = out.firstOrNull { it.startsWith("f=") }?.substringAfter("=")?.trim()?.takeIf { it == "0" || it == "1" } ?: "1"
+                savedSuper = out.firstOrNull { it.startsWith("s=") }?.substringAfter("=")?.trim()?.takeIf { it == "0" || it == "1" } ?: "1"
+                if (Root.exec("settings put system adaptive_fast_charging 0; settings put system super_fast_charging 0") != null) active = true
+            }
+        }
+    }
+
+    fun restore() {
+        if (!active) return
+        when (kind) {
+            1 -> Root.exec("echo 0 > $HV")
+            2 -> Root.exec("settings put system adaptive_fast_charging $savedFast; settings put system super_fast_charging $savedSuper")
+        }
+        active = false
+    }
+
+    /** Switches slow mode on for a moment and reports the power before / during. */
+    fun test(reader: BatteryReader): String {
+        if (Root.available != true) return "Root is needed for slow mode."
+        if (detect() == 0) return "No slow-charging switch was found on this phone."
+        val before = reader.read()
+        if (before.plugged == 0) return "Plug in a fast charger first, then run the test."
+        enable()
+        Thread.sleep(15000)
+        val during = reader.read()
+        restore()
+        if (during.plugged == 0) return "✗ The charger disconnected during the test – slow mode can't be used safely on this phone. Fast charging has been restored."
+        val ok = !before.watt.isNaN() && !during.watt.isNaN() && during.watt < before.watt * 0.75
+        return (if (ok) "✓ Slow mode works. " else "✗ Power didn't drop much. ") +
+            "Method: $label\nPower: ${fmt(before.watt, 1)} W → ${fmt(during.watt, 1)} W\n" +
+            (if (!ok && kind == 2) "This method may only apply after you unplug and reconnect the charger.\n" else "") +
+            "Fast charging has been restored."
     }
 }

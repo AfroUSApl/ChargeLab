@@ -85,6 +85,11 @@ class MonitorService : Service() {
                 val h = History.list(this)
                 ChargeControl.learn(h, prefs.nightHold)
                 Insights.learn(h)
+                // capacity for overnight time estimates: measured from charges, else design
+                val use = h.filter { it.gained >= 10 && it.mAh > 0 }.take(20)
+                val g = use.sumOf { it.gained }
+                ChargeControl.capacityMah = if (g >= 30) use.sumOf { it.mAh } / g * 100.0
+                else (if (prefs.designMah > 0) prefs.designMah else modelDesignMah().takeIf { it > 0 } ?: 4500).toDouble()
             } catch (_: Exception) {
             }
         }
@@ -235,7 +240,7 @@ class MonitorService : Service() {
 
     /** Alert once per charge when a named charger is clearly slower than its own history. */
     private fun checkSlower(s: Sample, ses: Session) {
-        if (!prefs.slowAlert || ses.slowAlerted || ses.name.isBlank()) return
+        if (!prefs.slowAlert || ses.slowAlerted || ses.name.isBlank() || SlowMode.active) return
         if (s.t - lastSlowCheck < 60_000) return
         lastSlowCheck = s.t
         if (ses.durationMs < 4 * 60_000 || s.pct >= 80 || (!s.battTemp.isNaN() && s.battTemp >= 40) || ChargeControl.paused) return
@@ -328,6 +333,7 @@ class MonitorService : Service() {
         val title = "${fmt(w)} W · ${fmt(s.amp)} A · ${s.pct}%"
         val parts = ArrayList<String>()
         if (s.full) parts.add("Full") else if (s.ttfSec > 0) parts.add("Full in ${fmtMin(s.ttfSec)}")
+        ChargeControl.plan?.let { parts.add(0, it.phase) }
         parts.add("${fmt(s.battTemp, 1)} °C")
         if (ses != null) parts.add(fmtDur(ses.durationMs))
         return Notification.Builder(this, CH_LIVE)

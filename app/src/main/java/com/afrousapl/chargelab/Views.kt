@@ -586,5 +586,63 @@ class TrendView(ctx: Context) : View(ctx) {
     }
 }
 
+/** Overnight plan bar: which charging mode applies at which battery %. */
+class PlanBar(ctx: Context) : View(ctx) {
+    var fastBelow = 30
+    var slowFrom = 75
+    var hold = 85
+    var pct = -1
+
+    private val d = resources.displayMetrics.density
+    private val seg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10.5f * d; color = Pal.MUTED }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Pal.TEXT; strokeWidth = 2.5f * d }
+    private val markTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 11f * d; color = Pal.TEXT; textAlign = Paint.Align.CENTER; typeface = MEDIUM
+    }
+    private val r = RectF()
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension(resolveSize((300 * d).toInt(), w), (100 * d).toInt())
+    }
+
+    override fun onDraw(c: Canvas) {
+        val l = 4 * d; val rr = width - 4 * d
+        val top = 22 * d; val bot = top + 20 * d
+        fun x(p: Int) = l + (rr - l) * p / 100f
+        val sf = minOf(slowFrom, hold)
+        val parts = listOf(
+            Triple(0, sf, Pal.BLUE), Triple(sf, hold, Pal.GREEN), Triple(hold, 100, Pal.AMBER)
+        )
+        for ((i, p) in parts.withIndex()) {
+            if (p.second <= p.first) continue
+            seg.color = p.third
+            seg.alpha = if (i == 0) 150 else 230
+            r.set(x(p.first) + (if (i == 0) 0f else 1.5f * d), top, x(p.second) - (if (i == 2) 0f else 1.5f * d), bot)
+            c.drawRoundRect(r, 5 * d, 5 * d, seg)
+        }
+        // fast-if-low marker
+        seg.color = Pal.BLUE; seg.alpha = 255
+        r.set(x(0), top, x(minOf(fastBelow, sf)), bot)
+        c.drawRoundRect(r, 5 * d, 5 * d, seg)
+        // labels
+        txt.textAlign = Paint.Align.LEFT
+        txt.color = Pal.BLUE
+        c.drawText("Fast if plugged in below $fastBelow%", x(0), bot + 16 * d, txt)
+        txt.color = Pal.GREEN
+        txt.textAlign = Paint.Align.CENTER
+        c.drawText("Slow", (x(sf) + x(hold)) / 2, bot + 32 * d, txt)
+        txt.color = Pal.AMBER
+        txt.textAlign = Paint.Align.RIGHT
+        c.drawText("Pause $hold% → finish before alarm", x(100), bot + 46 * d, txt)
+        if (pct in 0..100) {
+            val px = x(pct)
+            c.drawLine(px, top - 2 * d, px, bot + 2 * d, mark)
+            markTxt.color = Pal.TEXT
+            c.drawText("▼ $pct%", px.coerceIn(l + 18 * d, rr - 18 * d), top - 6 * d, markTxt)
+        }
+    }
+}
+
 /** Unused helper retained for colour maths. */
 internal fun withAlpha(c: Int, a: Int): Int = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))

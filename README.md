@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.2 |
+| **Version** | 2.3 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,18 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.2
+## 🆕 What's new in 2.3: 🌙 Smart Overnight Charging
+A new **Night** tab that plans each overnight charge (root needed):
+
+1. **Plugged in really low** (below 30 %, adjustable)? It charges **fast or super-fast** first.
+2. From the **slow-mode level** (e.g. 75 %) it switches fast charging off, so there's less heat and stress.
+3. At the **pause level** (e.g. 85 %) charging stops while the charger stays connected.
+4. It **resumes just in time** to reach **100 % by your next alarm** or a set time. The final top-up can be slow too. The start time is learned from your charges.
+
+The tab shows tonight's phase, the full-by time and when the final top-up starts, plus a **plan bar** with your current % on it. It also has **Test slow mode** and **Test pause** buttons.
+Slow mode uses Samsung's kernel switch `hv_disable`, or falls back to One UI's own fast-charging setting. Everything returns to normal when you unplug, turn it off, stop monitoring or reboot.
+
+## What's new in 2.2
 - **Custom charge limit (root):** stop charging at 50–95 %, and resume when the battery drops a set amount below the limit. Charging is paused through the kernel switch `batt_slate_mode`, so the charger stays connected. Use **Test charge control** to check it on your device.
 - **Smart overnight charging (root):** hold at e.g. 80 % overnight, then finish to 100 % just before your **next alarm** (or a fixed "ready by" time). The time the last 20 % takes is learned from your previous charges.
 - **Why is it slow?** The Live tab explains the current speed: battery too warm, normal taper above 80 %, phone busy, a slow charger, slower than usual for this charger, or paused by a limit.
