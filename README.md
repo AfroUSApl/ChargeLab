@@ -25,7 +25,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 - **Overlay stays on screen:** its position is saved as a fraction of the screen and re-checked on every rotation, so a bubble placed in landscape can't end up off screen in portrait.
 - **In-app updates** (Settings → App updates). ChargeLab checks an `update.json` at an address you choose:
   - **GitHub:** `https://github.com/AfroUSApl/ChargeLab/releases/latest/download/update.json` (the repository must be public)
-  - **Your website:** e.g. `https://tkchauffeur.co.uk/chargingapp/update/update.json`, with `ChargeLab.apk` in the same folder
+  - **Your website:** e.g. `https://your-website.com/chargelab/update.json`, with `ChargeLab.apk` in the same folder
   - **Nextcloud read-only share:** `https://YOUR-CLOUD/public.php/dav/files/SHARE-TOKEN/update.json`
 
   It checks every 12 h, or on demand. Rooted phones can update silently; on other devices Android asks you to confirm. The download is checked with SHA-256, and Android only accepts an update signed with the same key.
