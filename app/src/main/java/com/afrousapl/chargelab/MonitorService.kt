@@ -63,14 +63,46 @@ class MonitorService : Service() {
             } catch (e: Exception) {
                 null
             }
-            if (s != null) main.post { handle(s) }
+            if (s != null) {
+                try { ChargeControl.evaluate(this@MonitorService, s, prefs) } catch (_: Exception) {}
+                main.post { handle(s) }
+            }
             val delay = if (s != null && s.plugged > 0) prefs.intervalMs.toLong() else 10_000L
             bg?.postDelayed(this, delay)
         }
     }
 
+    private var lastDisconnect = 0L
+    private val quickReconnects = ArrayList<Long>()
+    private var lastCableAlert = 0L
+    private var unpluggedSince = 0L
+    private var lastSlowCheck = 0L
+    private var lastHourly = 0L
+
+    private fun learnFromHistory() {
+        bg?.post {
+            try {
+                val h = History.list(this)
+                ChargeControl.learn(h, prefs.nightHold)
+                Insights.learn(h)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
+            val now = System.currentTimeMillis()
+            if (i?.action == Intent.ACTION_POWER_DISCONNECTED) lastDisconnect = now
+            if (i?.action == Intent.ACTION_POWER_CONNECTED && now - lastDisconnect < 15_000) {
+                quickReconnects.add(now)
+                quickReconnects.removeAll { now - it > 10 * 60_000 }
+                if (prefs.cableAlert && quickReconnects.size >= 3 && now - lastCableAlert > 30 * 60_000) {
+                    lastCableAlert = now
+                    alert(5, "Charging connection keeps dropping",
+                        "The charger disconnected ${quickReconnects.size}× in 10 minutes. The cable or the phone's port may be worn or dirty.")
+                }
+            }
             bg?.removeCallbacks(tick)
             bg?.postDelayed(tick, 300)
         }
@@ -99,6 +131,9 @@ class MonitorService : Service() {
         thread = t
         bg = Handler(t.looper)
         bg?.post(tick)
+        // after the first reading (root known): make sure charging isn't left paused, learn from history
+        bg?.post { if (prefs.limitOn || prefs.nightOn) ChargeControl.release() }
+        learnFromHistory()
         Monitor.changed()
     }
 
@@ -119,6 +154,7 @@ class MonitorService : Service() {
         bg?.removeCallbacksAndMessages(null)
         thread?.quitSafely()
         finishSession()
+        Thread { try { ChargeControl.release() } catch (_: Exception) {} }.start()
         overlay?.hide()
         Overlay.status = "Monitor service not running"
         Drain.save(this)
@@ -147,6 +183,7 @@ class MonitorService : Service() {
         Monitor.smoothW = if (!prefs.smoothing || Monitor.smoothW.isNaN() || s.watt.isNaN()) s.watt
         else Monitor.smoothW * 0.6 + s.watt * 0.4
 
+        if (s.plugged > 0) unpluggedSince = 0L
         if (s.plugged > 0) {
             var ses = Monitor.session
             if (ses == null) {
@@ -161,10 +198,18 @@ class MonitorService : Service() {
             }
             ses.add(s)
             checkAlerts(s, ses)
+            checkSlower(s, ses)
+        } else if (Monitor.session != null) {
+            // 30 s grace: a short cable wobble continues the same charge instead of splitting it
+            if (unpluggedSince == 0L) unpluggedSince = s.t
+            if (s.t - unpluggedSince >= 30_000) {
+                finishSession()
+                unpluggedSince = 0L
+            }
         } else {
-            finishSession()
             Drain.add(this, s, pm?.isInteractive ?: true)
         }
+        hourly(s.t)
         overlay?.update(s, Monitor.smoothW)
         ChargeWidget.push(this, s, Monitor.smoothW, s.plugged != lastPlugged)
         ChargeTile.request(this, s.plugged != lastPlugged)
@@ -182,7 +227,47 @@ class MonitorService : Service() {
     private fun finishSession() {
         val ses = Monitor.session ?: return
         Monitor.session = null
-        if (ses.durationMs >= 60_000 && ses.pts.size >= 5) History.save(this, ses)
+        if (ses.durationMs >= 60_000 && ses.pts.size >= 5) {
+            History.save(this, ses)
+            learnFromHistory()
+        }
+    }
+
+    /** Alert once per charge when a named charger is clearly slower than its own history. */
+    private fun checkSlower(s: Sample, ses: Session) {
+        if (!prefs.slowAlert || ses.slowAlerted || ses.name.isBlank()) return
+        if (s.t - lastSlowCheck < 60_000) return
+        lastSlowCheck = s.t
+        if (ses.durationMs < 4 * 60_000 || s.pct >= 80 || (!s.battTemp.isNaN() && s.battTemp >= 40) || ChargeControl.paused) return
+        val typ = Insights.typicalW(ses.name, s.pct)
+        if (typ.isNaN()) return
+        val recent = ses.pts.filter { s.t - it.t <= 180_000 && !it.w.isNaN() }
+        if (recent.size < 20) return
+        val avg = recent.map { it.w.toDouble() }.average()
+        if (avg < typ * 0.65) {
+            ses.slowAlerted = true
+            alert(6, "${ses.name} is charging slowly",
+                "${fmt(avg, 1)} W now vs ${fmt(typ, 1)} W usual at this level. Try another cable, clean the port, or check the charger.")
+        }
+    }
+
+    /** Hourly jobs: weekly report on Sunday evening. */
+    private fun hourly(now: Long) {
+        if (now - lastHourly < 3_600_000L) return
+        lastHourly = now
+        val c = java.util.Calendar.getInstance()
+        if (prefs.weeklyReport && c.get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.SUNDAY &&
+            c.get(java.util.Calendar.HOUR_OF_DAY) >= 19
+        ) {
+            val wk = Report.weekId(now)
+            if (prefs.lastReportWeek != wk) {
+                prefs.lastReportWeek = wk
+                Thread {
+                    val text = Report.build(History.list(this), prefs)
+                    main.post { alert(7, "ChargeLab weekly report", text) }
+                }.start()
+            }
+        }
     }
 
     private fun checkAlerts(s: Sample, ses: Session) {
@@ -277,6 +362,7 @@ class MonitorService : Service() {
             .setSmallIcon(R.drawable.ic_bolt)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(openIntent())
             .build()

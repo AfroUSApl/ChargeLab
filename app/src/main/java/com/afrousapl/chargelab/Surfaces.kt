@@ -28,7 +28,10 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
     private var view: LinearLayout? = null
     private var tvW: TextView? = null
     private var tvSub: TextView? = null
+    private var tvBadge: TextView? = null
     private var lp: WindowManager.LayoutParams? = null
+    private val myCode = Updater.currentCode(ctx)
+    private fun updateReady() = prefs.updateAvailCode > myCode
 
     companion object {
         /** Human-readable overlay state, shown in Settings for troubleshooting. */
@@ -83,7 +86,10 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
         val charging = s!!.plugged > 0
         tvW?.text = (if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + " W"
         tvW?.setTextColor(if (charging) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt())
-        tvSub?.text = "${s.pct}% · ${fmt(s.battTemp, 1)}°C"
+        tvSub?.text = "${s.pct}% · ${fmt(s.battTemp, 1)}°C" + if (ChargeControl.paused) " · ⏸" else ""
+        val upd = updateReady()
+        tvBadge?.visibility = if (upd) android.view.View.VISIBLE else android.view.View.GONE
+        if (upd) tvBadge?.text = "⬆ Update ${prefs.updateAvailName}"
     }
 
     /** Usable screen size in pixels for the current rotation. */
@@ -148,7 +154,16 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
             setTextColor(0xFF3DDC97.toInt()); text = "00.0 W"
         }
         val sub = TextView(ctx).apply { textSize = 11f; setTextColor(0xFFB0B4BE.toInt()); text = "100% · 00.0°C" }
+        val badge = TextView(ctx).apply {
+            textSize = 10f; setTextColor(0xFF101014.toInt()); typeface = Typeface.DEFAULT_BOLD
+            setPadding((6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
+            background = GradientDrawable().apply { setColor(0xFFFFB547.toInt()); cornerRadius = 8 * d }
+            visibility = android.view.View.GONE
+        }
         box.addView(w); box.addView(sub)
+        box.addView(badge, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = (3 * d).toInt() })
         box.measure(
             android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
             android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
@@ -189,10 +204,10 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
                         prefs.overlayFx = (params.x.toFloat() / maxX).coerceIn(0f, 1f)
                         prefs.overlayFy = (params.y.toFloat() / maxY).coerceIn(0f, 1f)
                     } else {
-                        ctx.startActivity(
-                            Intent(ctx, MainActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        )
+                        val i = Intent(ctx, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        if (updateReady()) i.action = Updater.ACTION_CHECK
+                        ctx.startActivity(i)
                     }
                 }
             }
@@ -200,7 +215,7 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
         }
         try {
             wm.addView(box, params)
-            tvW = w; tvSub = sub; lp = params
+            tvW = w; tvSub = sub; tvBadge = badge; lp = params
             status = "Showing ✓"
         } catch (e: Exception) {
             view = null
@@ -210,7 +225,7 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
 
     fun hide() {
         view?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        view = null; tvW = null; tvSub = null; lp = null
+        view = null; tvW = null; tvSub = null; tvBadge = null; lp = null
     }
 }
 

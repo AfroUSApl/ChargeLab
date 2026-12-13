@@ -28,6 +28,7 @@ import java.security.MessageDigest
 object Updater {
     const val GITHUB_URL = "https://github.com/AfroUSApl/ChargeLab/releases/latest/download/update.json"
     const val ACTION_INSTALL = "com.afrousapl.chargelab.INSTALL_UPDATE"
+    const val ACTION_CHECK = "com.afrousapl.chargelab.CHECK_UPDATE"
     private const val CH = "updates"
     private const val NOTIF_ID = 20
 
@@ -190,8 +191,10 @@ object Updater {
                 val info = fetch(url)
                 if (info.code <= currentCode(ctx)) {
                     status = "Up to date"
+                    prefs.updateAvailCode = 0; prefs.updateAvailName = ""
                     return@Thread
                 }
+                prefs.updateAvailCode = info.code.toInt(); prefs.updateAvailName = info.name
                 val f = download(ctx, info)
                 if (prefs.updateAutoInstall && Root.available == true) {
                     notify(ctx, "Updating ChargeLab to ${info.name}…", info.notes, false)

@@ -40,12 +40,16 @@ class Session(val start: Long, val startPct: Int) {
     var tempAlerted = false
     var targetAlerted = false
     var fullAlerted = false
+    var slowAlerted = false
 
     val durationMs: Long get() = end - start
+    /** Time actually charging (excludes pauses by a charge limit / overnight hold). */
+    var activeMs = 0L
+    val chargingMs: Long get() = if (activeMs > 0) activeMs else durationMs
     val gained: Int get() = endPct - startPct
     val avgW: Double
         get() {
-            val h = durationMs / 3_600_000.0
+            val h = chargingMs / 3_600_000.0
             return if (h > 0.0005) wh / h else 0.0
         }
 
@@ -57,6 +61,7 @@ class Session(val start: Long, val startPct: Int) {
         if (lastT > 0) {
             val dtH = (s.t - lastT) / 3_600_000.0
             // ignore gaps longer than 60 s (e.g. the service was frozen)
+            if (dtH > 0 && dtH < 60.0 / 3600.0 && !s.amp.isNaN() && s.amp > 0.05) activeMs += s.t - lastT
             if (dtH > 0 && dtH < 60.0 / 3600.0 && !s.amp.isNaN() && s.amp > 0) {
                 mAh += s.amp * 1000.0 * dtH
                 if (!s.watt.isNaN()) wh += s.watt * dtH
@@ -88,6 +93,7 @@ class Session(val start: Long, val startPct: Int) {
         o.put("maxTemp", if (maxTemp.isNaN()) -999.0 else maxTemp)
         o.put("charger", charger)
         o.put("name", name)
+        o.put("activeMs", activeMs)
         val step = if (pts.size > maxPts) (pts.size + maxPts - 1) / maxPts else 1
         val t = JSONArray()
         val p = JSONArray()
@@ -130,6 +136,7 @@ class Session(val start: Long, val startPct: Int) {
             s.maxTemp = if (mt <= -998.0) Double.NaN else mt
             s.charger = o.optString("charger", "")
             s.name = o.optString("name", "")
+            s.activeMs = o.optLong("activeMs", 0L)
             val t = o.optJSONArray("t") ?: JSONArray()
             val p = o.optJSONArray("p")
             val v = o.optJSONArray("v")
@@ -184,10 +191,10 @@ object History {
     fun chargerStats(sessions: List<Session>): List<ChargerStat> {
         val out = ArrayList<ChargerStat>()
         for ((name, list) in sessions.filter { it.name.isNotBlank() && it.gained >= 5 }.groupBy { it.name }) {
-            val hours = list.sumOf { it.durationMs } / 3_600_000.0
+            val hours = list.sumOf { it.chargingMs } / 3_600_000.0
             val wh = list.sumOf { it.wh }
             val gained = list.sumOf { it.gained }
-            val mins = list.sumOf { it.durationMs } / 60_000.0
+            val mins = list.sumOf { it.chargingMs } / 60_000.0
             val temps = list.map { it.maxTemp }.filter { !it.isNaN() }
             out.add(
                 ChargerStat(

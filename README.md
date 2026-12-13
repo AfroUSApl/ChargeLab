@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.1.2 |
+| **Version** | 2.2 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,19 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.1
+## 🆕 What's new in 2.2
+- **Custom charge limit (root):** stop charging at 50–95 %, and resume when the battery drops a set amount below the limit. Charging is paused through the kernel switch `batt_slate_mode`, so the charger stays connected. Use **Test charge control** to check it on your device.
+- **Smart overnight charging (root):** hold at e.g. 80 % overnight, then finish to 100 % just before your **next alarm** (or a fixed "ready by" time). The time the last 20 % takes is learned from your previous charges.
+- **Why is it slow?** The Live tab explains the current speed: battery too warm, normal taper above 80 %, phone busy, a slow charger, slower than usual for this charger, or paused by a limit.
+- **Cable and charger alerts:** a notification when the connection keeps dropping (worn cable or port), or when a named charger is much slower than its own history. Brief unplugs of under 30 s no longer split a charge in two.
+- **Weekly report:** a Sunday-evening summary (charges, energy, cost, temperatures, fastest charger, capacity). History → Weekly report shows it at any time.
+- **Electricity cost:** energy from the wall (battery energy ÷ charger efficiency) and cost per charge and per month. Price, currency (£ € $ zł) and efficiency are set in Settings.
+- **Update badge on the overlay:** "⬆ Update x.y" appears in the floating bubble when a new version is ready. Tap it to install.
+- **Tablet side rail:** on tablets in landscape the tabs move to a side bar.
+
+> **Safety:** charging is always re-enabled when you unplug, switch the feature off, stop monitoring or reboot. If a device's switch makes the charger look unplugged, ChargeLab detects it and disables charge control.
+
+## What's new in 2.1
 - **Overlay stays on screen:** its position is saved as a fraction of the screen and re-checked on every rotation, so a bubble placed in landscape can't end up off screen in portrait.
 - **In-app updates** (Settings → App updates). ChargeLab checks an `update.json` at an address you choose:
   - **GitHub:** `https://github.com/AfroUSApl/ChargeLab/releases/latest/download/update.json` (the repository must be public)
@@ -228,9 +240,7 @@ The toolchain is AGP 8.10.1, Kotlin 2.1.20 and Gradle 8.11.1, with compileSdk 36
 
 ## 🗺 Roadmap
 
-- Navigation rail for large tablets
 - Per-app battery drain
-- Charging-limit automation (root)
 
 ## 🐞 Reporting a problem
 

@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var lastDrainTv: TextView
     private lateinit var modeChip: TextView
     private var overlayStatusTv: TextView? = null
+    private lateinit var insightTv: TextView
     private var updateStatusTv: TextView? = null
     private var updateUrlTv: TextView? = null
     private lateinit var vStarted: TextView
@@ -100,6 +101,9 @@ class MainActivity : Activity() {
         setContentView(rootView)
         AppTheme.setupWindow(this, rootView)
         if (prefs.autoStart && !Monitor.running) MonitorService.start(this)
+        if (prefs.updateAvailCode.toLong() <= Updater.currentCode(this)) {
+            prefs.updateAvailCode = 0; prefs.updateAvailName = ""
+        }
         loadHealth()
         selectTab(0)
         handleIntent(intent)
@@ -112,6 +116,11 @@ class MainActivity : Activity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        if (i?.action == Updater.ACTION_CHECK) {
+            selectTab(3)
+            checkForUpdate()
+            return
+        }
         if (i?.action == Updater.ACTION_INSTALL) {
             val f = Updater.apkFile(this)
             if (f.exists()) startInstall(f) else toast("Update file not found – use Settings → Check for updates")
@@ -195,8 +204,15 @@ class MainActivity : Activity() {
 
     // ================= layout =================
 
+    /** Side navigation rail on wide landscape screens (tablets), bottom bar otherwise. */
+    private fun useRail(): Boolean {
+        val c = resources.configuration
+        return c.screenWidthDp >= 600 && c.screenWidthDp > c.screenHeightDp && c.smallestScreenWidthDp >= 480
+    }
+
     private fun buildRoot(): View {
-        val root = vbox().apply { setBackgroundColor(Pal.BG) }
+        val rail = useRail()
+        val main = vbox().apply { setBackgroundColor(Pal.BG) }
 
         // header
         val header = hbox().apply { setPadding(dp(18), dp(12), dp(18), dp(6)) }
@@ -209,7 +225,7 @@ class MainActivity : Activity() {
             background = roundBg(Pal.CHIP, 12f, null)
         }
         header.addView(rootBadge)
-        root.addView(header)
+        main.addView(header)
 
         val content = FrameLayout(this)
         pages.add(page(buildLive()))
@@ -217,23 +233,45 @@ class MainActivity : Activity() {
         pages.add(page(buildHealth()))
         pages.add(page(buildSettings()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
-        root.addView(content, lp(MATCH, 0, 1f))
+        main.addView(content, lp(MATCH, 0, 1f))
+
+        val labels = listOf("⚡\nLive", "☰\nHistory", "♥\nHealth", "⚙\nSettings")
+        fun navItem(i: Int, l: String): TextView = text(l, 12f, Pal.DIM).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.15f)
+            setOnClickListener { selectTab(i) }
+        }
+
+        if (rail) {
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(Pal.BG)
+            }
+            val nav = vbox().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(24), dp(4), dp(12))
+            }
+            for ((i, l) in labels.withIndex()) {
+                val t = navItem(i, l).apply { setPadding(0, dp(14), 0, dp(14)) }
+                navItems.add(t)
+                nav.addView(t, lp(MATCH, WRAP))
+            }
+            root.addView(nav, lp(dp(84), MATCH))
+            root.addView(View(this).apply { setBackgroundColor(Pal.DIVIDER) }, lp(dp(1), MATCH))
+            root.addView(main, lp(0, MATCH, 1f))
+            return root
+        }
 
         // bottom nav
-        root.addView(View(this).apply { setBackgroundColor(Pal.DIVIDER) }, lp(MATCH, dp(1)))
+        main.addView(View(this).apply { setBackgroundColor(Pal.DIVIDER) }, lp(MATCH, dp(1)))
         val nav = hbox().apply { setPadding(0, dp(8), 0, dp(10)) }
-        val labels = listOf("⚡\nLive", "☰\nHistory", "♥\nHealth", "⚙\nSettings")
         for ((i, l) in labels.withIndex()) {
-            val t = text(l, 12f, Pal.DIM).apply {
-                gravity = Gravity.CENTER
-                setLineSpacing(0f, 1.15f)
-                setOnClickListener { selectTab(i) }
-            }
+            val t = navItem(i, l)
             navItems.add(t)
             nav.addView(t, lp(0, WRAP, 1f))
         }
-        root.addView(nav)
-        return root
+        main.addView(nav)
+        return main
     }
 
     private fun page(child: View): ScrollView = ScrollView(this).apply {
@@ -316,6 +354,13 @@ class MainActivity : Activity() {
         vEnergy = stat(r2, "Energy"); vPeak = stat(r2, "Peak"); vAvg = stat(r2, "Average")
         ses.addView(r1)
         ses.addView(r2, lp().apply { topMargin = dp(12) })
+        insightTv = text("", 12.5f, Pal.MUTED).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = roundBg(Pal.CHIP, 12f, null)
+            visibility = View.GONE
+        }
+        left.addView(insightTv, lp().apply { setMargins(dp(16), 0, dp(16), dp(6)) })
         val chipRow = hbox().apply { gravity = Gravity.CENTER }
         chipRow.addView(chargerChip)
         left.addView(chipRow, lp().apply { bottomMargin = dp(4) })
@@ -515,6 +560,14 @@ class MainActivity : Activity() {
         } else chargerChip.visibility = View.GONE
         lastDrainTv.text = if (ses != null) Monitor.lastDrain else ""
         lastDrainTv.visibility = if (ses != null && Monitor.lastDrain.isNotEmpty()) View.VISIBLE else View.GONE
+        // why is it charging at this speed?
+        val (why, lvl) = Insights.explain(s, ses, if (Monitor.smoothW.isNaN()) s.watt else Monitor.smoothW)
+        val extra = if (!ChargeControl.paused && ChargeControl.reason.isNotBlank() && s.plugged > 0) ChargeControl.reason else ""
+        val itxt = listOf(why, extra).filter { it.isNotBlank() }.joinToString("\n")
+        insightTv.visibility = if (itxt.isBlank()) View.GONE else View.VISIBLE
+        insightTv.text = itxt
+        insightTv.setTextColor(when (lvl) { 2 -> Pal.AMBER; 0 -> Pal.GREEN; else -> Pal.MUTED })
+        insightTv.background = roundBg(if (lvl == 2) Pal.AMBER_BG else Pal.CHIP, 12f, null)
 
         // session
         val labels = if (ses == null && s.plugged == 0 && Drain.active)
@@ -655,6 +708,7 @@ class MainActivity : Activity() {
             )
             return
         }
+        renderMonthCard(list)
         renderChargerStats(list)
         val df = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault())
         val cols = split(historyList)
@@ -674,6 +728,11 @@ class MainActivity : Activity() {
             stat(r, "Peak", 15f).text = valU(fmt(s.peakW, 1), "W")
             stat(r, "Max temp", 15f).text = valU(fmt(s.maxTemp, 1), "°C")
             c.addView(r, lp().apply { topMargin = dp(8) })
+            val kwh = Cost.wallKwh(s.wh, prefs)
+            c.addView(
+                text("≈ ${fmt(kwh, 3)} kWh from the wall · ${Cost.money(kwh, prefs)}", 12f, Pal.DIM),
+                lp().apply { topMargin = dp(6) }
+            )
             if (!s.estCapacity.isNaN()) {
                 c.addView(
                     text("Estimated full capacity from this charge ≈ ${fmtInt(s.estCapacity)} mAh", 12f, Pal.DIM),
@@ -1004,7 +1063,99 @@ class MainActivity : Activity() {
         }
         divider(al)
         switchRow(al, "Alert when full", null, prefs.fullAlert) { prefs.fullAlert = it }
+        divider(al)
+        switchRow(al, "Cable / port problems", "Alert when the charger keeps disconnecting", prefs.cableAlert) { prefs.cableAlert = it }
+        switchRow(al, "Slower-than-usual charger", "Alert when a named charger is much slower than its history", prefs.slowAlert) {
+            prefs.slowAlert = it
+        }
+        switchRow(al, "Weekly report", "Sunday evening summary notification", prefs.weeklyReport) { prefs.weeklyReport = it }
         cols.add(al)
+
+        // ---- charge control (root) ----
+        val cc = card()
+        cardTitle(cc, "Charge control", if (Root.available == true) "root ✓" else "needs root")
+        if (Root.available != true) {
+            cc.addView(text(
+                "Needs root to pause charging. Without root, use Samsung's own option: Settings → Battery → Battery protection (85% / 80–95% on One UI 6+).",
+                13f, Pal.MUTED
+            ), lp().apply { bottomMargin = dp(6) })
+        }
+        switchRow(cc, "Custom charge limit", "Stop charging at a level you choose", prefs.limitOn) { prefs.limitOn = it }
+        cycleRow(cc, "Stop at", null, listOf(50, 55, 60, 65, 70, 75, 80, 85, 90, 95), { prefs.limitPct }, { "$it%" }) {
+            prefs.limitPct = it
+        }
+        cycleRow(cc, "Resume below", "Charging restarts when it drops this far", listOf(2, 3, 5, 10, 15), { prefs.limitGap },
+            { "−$it%" }) { prefs.limitGap = it }
+        divider(cc)
+        switchRow(cc, "Smart overnight charging", "Hold at a lower level overnight, finish to 100% just before you need it", prefs.nightOn) {
+            prefs.nightOn = it
+        }
+        cycleRow(cc, "Hold at", null, listOf(60, 65, 70, 75, 80, 85, 90), { prefs.nightHold }, { "$it%" }) { prefs.nightHold = it }
+        switchRow(cc, "Ready by my next alarm", "Uses the alarm set in the Clock app", prefs.nightUseAlarm) { prefs.nightUseAlarm = it }
+        val readyRow = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
+        val readyTexts = vbox()
+        readyTexts.addView(text("Ready by", 15f))
+        readyTexts.addView(text("Used when no alarm is set (or alarm option off)", 12f, Pal.DIM))
+        readyRow.addView(readyTexts, lp(0, WRAP, 1f))
+        val readyTv = text(String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60), 15f, Pal.GREEN, bold = true).apply {
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        }
+        readyRow.addView(readyTv)
+        readyRow.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                prefs.nightReadyMin = h * 60 + m
+                readyTv.text = String.format(Locale.US, "%02d:%02d", h, m)
+            }, prefs.nightReadyMin / 60, prefs.nightReadyMin % 60, true).show()
+        }
+        cc.addView(readyRow)
+        cc.addView(button("Test charge control") {
+            toast("Pausing charging for 6 seconds…")
+            Thread {
+                val r = try { ChargeControl.test(reader) } catch (e: Exception) { "Test failed: ${e.message}" }
+                runOnUiThread { AlertDialog.Builder(this).setTitle("Charge control test").setMessage(r).setPositiveButton("OK", null).show() }
+            }.start()
+        }, lp().apply { topMargin = dp(8) })
+        cc.addView(text(
+            "Safety: charging is always re-enabled when you unplug, turn these options off, stop monitoring or reboot.",
+            11.5f, Pal.DIM
+        ), lp().apply { topMargin = dp(8) })
+        cols.add(cc)
+
+        // ---- electricity cost ----
+        val el = card()
+        cardTitle(el, "Electricity cost")
+        val priceRow = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
+        priceRow.addView(text("Price per kWh", 15f), lp(0, WRAP, 1f))
+        val priceTv = text("${prefs.currency}${prefs.pricePerKwh}", 15f, Pal.GREEN, bold = true).apply {
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        }
+        priceRow.addView(priceTv)
+        priceRow.setOnClickListener {
+            val et = android.widget.EditText(this).apply {
+                setText(prefs.pricePerKwh.toString())
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+            val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(et) }
+            AlertDialog.Builder(this).setTitle("Price per kWh (${prefs.currency})").setView(box)
+                .setPositiveButton("Save") { _, _ ->
+                    et.text.toString().replace(',', '.').toFloatOrNull()?.takeIf { it in 0f..10f }?.let {
+                        prefs.pricePerKwh = it
+                        priceTv.text = "${prefs.currency}$it"
+                    }
+                }
+                .setNegativeButton("Cancel", null).show()
+        }
+        el.addView(priceRow)
+        cycleRow(el, "Currency", null, listOf(0, 1, 2, 3), { listOf("£", "€", "$", "zł").indexOf(prefs.currency).coerceAtLeast(0) },
+            { listOf("£", "€", "$", "zł")[it] }) {
+            prefs.currency = listOf("£", "€", "$", "zł")[it]
+            priceTv.text = "${prefs.currency}${prefs.pricePerKwh}"
+        }
+        cycleRow(el, "Charger efficiency", "Energy lost in the charger and cable", listOf(70, 75, 80, 85, 90, 95), { prefs.chargerEff },
+            { "$it%" }) { prefs.chargerEff = it }
+        cols.add(el)
 
         val bat = card()
         cardTitle(bat, "Battery")
@@ -1210,10 +1361,12 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (info.code <= Updater.currentCode(this)) {
                         Updater.status = "Up to date ✓"
+                        prefs.updateAvailCode = 0; prefs.updateAvailName = ""
                         refreshUpdateStatus()
                         toast("You have the latest version")
                     } else {
                         Updater.status = "Version ${info.name} available"
+                        prefs.updateAvailCode = info.code.toInt(); prefs.updateAvailName = info.name
                         refreshUpdateStatus()
                         AlertDialog.Builder(this)
                             .setTitle("Update to ${info.name}?")
@@ -1322,6 +1475,23 @@ class MainActivity : Activity() {
                 }
             }
             .show()
+    }
+
+    private fun renderMonthCard(list: List<Session>) {
+        val (n, kwh, money) = Cost.summary(list, prefs, Cost.monthStart())
+        val c = card()
+        cardTitle(c, "This month", "${prefs.currency}${prefs.pricePerKwh}/kWh")
+        val r = hbox()
+        stat(r, "Charges", 16f).text = "$n"
+        stat(r, "From wall", 16f).text = valU(fmt(kwh, 2), "kWh")
+        stat(r, "Cost", 16f).text = money
+        c.addView(r)
+        c.addView(button("Weekly report") {
+            AlertDialog.Builder(this).setTitle("Last 7 days")
+                .setMessage(Report.build(historyCache, prefs))
+                .setPositiveButton("OK", null).show()
+        }, lp().apply { topMargin = dp(10) })
+        historyList.addView(c)
     }
 
     private fun renderChargerStats(list: List<Session>) {

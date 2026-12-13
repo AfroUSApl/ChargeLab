@@ -117,6 +117,58 @@ class Prefs(ctx: Context) {
     var lastUpdateCheck: Long
         get() = sp.getLong("lastUpdateCheck", 0L)
         set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+    // ---- v2.2: charge control ----
+    var limitOn: Boolean
+        get() = b("limitOn", false)
+        set(v) = setB("limitOn", v)
+    var limitPct: Int
+        get() = i("limitPct", 80)
+        set(v) = setI("limitPct", v)
+    /** resume charging when this many % below the limit */
+    var limitGap: Int
+        get() = i("limitGap", 5)
+        set(v) = setI("limitGap", v)
+    var nightOn: Boolean
+        get() = b("nightOn", false)
+        set(v) = setB("nightOn", v)
+    var nightHold: Int
+        get() = i("nightHold", 80)
+        set(v) = setI("nightHold", v)
+    var nightUseAlarm: Boolean
+        get() = b("nightAlarm", true)
+        set(v) = setB("nightAlarm", v)
+    /** ready-by time in minutes after midnight */
+    var nightReadyMin: Int
+        get() = i("nightReady", 7 * 60)
+        set(v) = setI("nightReady", v)
+    // ---- v2.2: alerts, report, cost ----
+    var cableAlert: Boolean
+        get() = b("cableAlert", true)
+        set(v) = setB("cableAlert", v)
+    var slowAlert: Boolean
+        get() = b("slowAlert", true)
+        set(v) = setB("slowAlert", v)
+    var weeklyReport: Boolean
+        get() = b("weekly", true)
+        set(v) = setB("weekly", v)
+    var lastReportWeek: Int
+        get() = i("lastReportWeek", 0)
+        set(v) = setI("lastReportWeek", v)
+    var pricePerKwh: Float
+        get() = sp.getFloat("price", 0.25f)
+        set(v) = sp.edit().putFloat("price", v).apply()
+    var chargerEff: Int
+        get() = i("eff", 85)
+        set(v) = setI("eff", v)
+    var currency: String
+        get() = sp.getString("currency", "£") ?: "£"
+        set(v) = sp.edit().putString("currency", v).apply()
+    var updateAvailCode: Int
+        get() = i("updAvailCode", 0)
+        set(v) = setI("updAvailCode", v)
+    var updateAvailName: String
+        get() = sp.getString("updAvailName", "") ?: ""
+        set(v) = sp.edit().putString("updAvailName", v).apply()
     var chartSeries: String
         get() = sp.getString("series", "W,C") ?: "W,C"
         set(v) = sp.edit().putString("series", v).apply()
