@@ -106,11 +106,11 @@ object ChargeControl {
     /** Minutes needed to go from the pause level to 100 %. */
     fun finishMinutes(prefs: Prefs): Double {
         val need = (100 - prefs.nightHold).coerceAtLeast(1)
-        if (prefs.nightFinishSlow && SlowMode.available() && !slowAmps.isNaN() && slowAmps > 0.1) {
+        if (prefs.nightFinishSlow && SlowMode.known() && !slowAmps.isNaN() && slowAmps > 0.1) {
             val mah = need / 100.0 * capacityMah
             return mah / (slowAmps * 1000.0) * 60.0 * 1.35   // 1.35 = taper near 100 %
         }
-        return need * minPerPctHigh * (if (prefs.nightFinishSlow && SlowMode.available()) 1.8 else 1.0)
+        return need * minPerPctHigh * (if (prefs.nightFinishSlow && SlowMode.known()) 1.8 else 1.0)
     }
 
     /** Called on the sampler thread after every reading. */
@@ -153,6 +153,7 @@ object ChargeControl {
         if (prefs.nightOn) {
             val ready = readyTime(ctx, prefs, now)
             if (ready != null) {
+                SlowMode.detect()   // sampler thread: find the slow switch before estimating times
                 val hold = prefs.nightHold
                 val slowFrom = minOf(prefs.nightSlowFrom, hold)
                 val lowStart = startPct < prefs.nightFastBelow
@@ -206,16 +207,36 @@ object ChargeControl {
         reason = if (paused && newPlan == null) "⏸ Paused at ${s.pct}% – $why" else why
     }
 
-    /** Learn how long the last 20% usually takes, from saved charges. */
+    /** How many saved charges the "minutes per %" figure was learned from (0 = default used). */
+    @Volatile var learnedFrom = 0
+    /** true when capacityMah was measured from your charges (false = design capacity). */
+    @Volatile var capacityMeasured = false
+
+    /**
+     * Learn how long the stretch from the pause level to 100 % takes, from saved charges.
+     * Counts only minutes when charging was actually happening (current > 0.05 A), so overnight
+     * pauses don't inflate it, and stops at the moment the battery first reaches 100 %.
+     */
     fun learn(sessions: List<Session>, hold: Int) {
         val rates = ArrayList<Double>()
         for (ses in sessions.take(10)) {
-            val a = ses.pts.firstOrNull { it.pct >= hold } ?: continue
-            val b = ses.pts.lastOrNull { it.pct >= 99 } ?: continue
-            val pcts = b.pct - a.pct
-            if (pcts < 10 || b.t <= a.t) continue
-            rates.add((b.t - a.t) / 60_000.0 / pcts)
+            val pts = ses.pts
+            val ia = pts.indexOfFirst { it.pct >= hold }
+            if (ia < 0) continue
+            var ib = -1
+            for (k in ia until pts.size) if (pts[k].pct >= 100) { ib = k; break }
+            if (ib <= ia) continue
+            var activeMs = 0L
+            for (k in ia + 1..ib) {
+                val dt = pts[k].t - pts[k - 1].t
+                val a = pts[k].a
+                if (dt in 1..60_000 && !a.isNaN() && a > 0.05f) activeMs += dt
+            }
+            val pcts = pts[ib].pct - pts[ia].pct
+            if (pcts < 5 || activeMs < 60_000) continue
+            rates.add(activeMs / 60_000.0 / pcts)
         }
+        learnedFrom = rates.size
         if (rates.isNotEmpty()) minPerPctHigh = rates.average().coerceIn(0.4, 6.0)
     }
 
@@ -359,6 +380,8 @@ object SlowMode {
         get() = when (kind) { 1 -> "kernel hv_disable"; 2 -> "One UI fast-charging setting"; 0 -> "not available"; else -> "not checked yet" }
 
     fun available(): Boolean = detect() > 0
+    /** Non-blocking: true if a slow switch has already been found. */
+    fun known(): Boolean = kind > 0
 
     fun detect(): Int {
         if (kind >= 0) return kind

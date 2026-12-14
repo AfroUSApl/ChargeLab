@@ -1308,8 +1308,12 @@ class MainActivity : Activity() {
         cardTitle(now, "Tonight")
         nightPhaseTv = text("", 20f, Pal.TEXT, bold = true)
         now.addView(nightPhaseTv)
-        nightTimesTv = text("", 13f, Pal.MUTED).apply { setPadding(0, dp(4), 0, dp(8)) }
+        nightTimesTv = text("", 13f, Pal.MUTED).apply { setPadding(0, dp(4), 0, dp(4)) }
         now.addView(nightTimesTv)
+        now.addView(text("ⓘ  How is this time calculated?", 13f, Pal.GREEN, bold = true).apply {
+            setPadding(0, dp(4), 0, dp(8))
+            setOnClickListener { showNightExplain() }
+        })
         planBar = PlanBar(this).apply {
             fastBelow = prefs.nightFastBelow; slowFrom = prefs.nightSlowFrom; hold = prefs.nightHold
         }
@@ -1393,9 +1397,88 @@ class MainActivity : Activity() {
                 "Charging always goes back to normal when you unplug, switch this off, stop monitoring or reboot.",
             13f, Pal.MUTED
         ))
+        how.addView(button("How the timing is calculated") { showNightExplain() }, lp().apply { topMargin = dp(10) })
         cols.add(how)
         updateNight()
         return col
+    }
+
+    /** Popup: explanation of the resume-time calculation, with tonight's real numbers. */
+    private fun showNightExplain() {
+        val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val now = System.currentTimeMillis()
+        val plan = ChargeControl.plan
+        val readyWin = ChargeControl.readyTime(this, prefs, now)
+        val ready = plan?.ready ?: readyWin ?: run {
+            val c = java.util.Calendar.getInstance()
+            c.set(java.util.Calendar.HOUR_OF_DAY, prefs.nightReadyMin / 60)
+            c.set(java.util.Calendar.MINUTE, prefs.nightReadyMin % 60)
+            c.set(java.util.Calendar.SECOND, 0)
+            if (c.timeInMillis <= now) c.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            c.timeInMillis
+        }
+        val viaAlarm = plan?.viaAlarm ?: (prefs.nightUseAlarm && try {
+            getSystemService(android.app.AlarmManager::class.java).nextAlarmClock?.triggerTime == ready
+        } catch (_: Exception) { false })
+        val hold = prefs.nightHold
+        val need = 100 - hold
+        val cap = ChargeControl.capacityMah
+        val sa = ChargeControl.slowAmps
+        val mpp = ChargeControl.minPerPctHigh
+        val slowFinish = prefs.nightFinishSlow && SlowMode.known()
+        val finish = ChargeControl.finishMinutes(prefs)
+        val resume = ready - ((finish + 20) * 60_000).toLong()
+        val useCurrent = slowFinish && !sa.isNaN() && sa > 0.1
+
+        val sb = android.text.SpannableStringBuilder()
+        fun h(t: String) {
+            val st = sb.length
+            sb.append(t).append("\n")
+            sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), st, sb.length, 0)
+            sb.setSpan(android.text.style.ForegroundColorSpan(Pal.GREEN), st, sb.length, 0)
+        }
+        fun p(t: String) { sb.append(t).append("\n") }
+
+        h("When does it start charging again?")
+        p("ChargeLab works backwards from your ready-by time:")
+        p("   Resume = ready-by − (top-up time + 20 min margin)")
+        p("It is recalculated every few seconds, so a changed alarm or new measurements update the plan automatically.\n")
+
+        h("Your numbers tonight")
+        p("• Ready by: ${hm.format(Date(ready))} (${if (viaAlarm) "your next alarm" else "the time set in this tab"})")
+        p("• Pause level: $hold% → top-up needed: $need%")
+        p("• Battery capacity: ${fmtInt(cap)} mAh (${if (ChargeControl.capacityMeasured) "measured from your charges" else "design capacity – measured value comes after ~30% of charging"})")
+        if (useCurrent) {
+            val mah = need / 100.0 * cap
+            p("• Top-up energy: $need% × ${fmtInt(cap)} = ${fmtInt(mah)} mAh")
+            p("• Slow-mode current (measured): ${fmt(sa, 2)} A")
+            p("• Top-up time: ${fmtInt(mah)} ÷ ${fmt(sa * 1000, 0)} mA × 60 × 1.35 = ${fmt(finish, 0)} min")
+            p("   (× 1.35 because charging always slows down near 100%)")
+        } else {
+            p("• Minutes per % above $hold%: ${fmt(mpp, 2)} " +
+                if (ChargeControl.learnedFrom > 0) "(learned from your last ${ChargeControl.learnedFrom} charges)" else "(default – learned after charges that reach 100%)")
+            p("• Top-up time: $need% × ${fmt(mpp, 2)} min" + (if (slowFinish) " × 1.8 (slow finish)" else "") + " = ${fmt(finish, 0)} min")
+            if (prefs.nightFinishSlow && !SlowMode.known()) p("   (slow switch not checked yet – run Test slow mode)")
+            else if (slowFinish) p("   (the slow-mode current will be measured tonight and used next time)")
+        }
+        p("• Resume at ≈ ${hm.format(Date(resume))}  =  ${hm.format(Date(ready))} − ${fmt(finish, 0)} min − 20 min\n")
+
+        h("How the numbers are learned")
+        p("• Slow-mode current: measured continuously while slow mode runs (a smoothed average).")
+        p("• Minutes per %: from your recent charges that went from $hold% to 100%, counting only minutes when the battery was actually charging. Pauses and time sitting at 100% are ignored, and counting stops the moment it first reaches 100%.")
+        p("• Capacity: mAh added ÷ % gained across your recent charges.\n")
+
+        h("What to expect")
+        p("• Usually full 10–30 minutes before the ready-by time (thanks to the 20-min margin).")
+        p("• It can end at 97–99% if the battery is cold, the phone is used overnight, or the charger is slower than usual.")
+        p("• The first night or two are least accurate; it improves after a few full charges.")
+        p("• If you plug in after the resume time, it goes straight to the final top-up.")
+
+        AlertDialog.Builder(this)
+            .setTitle("🌙 How the timing works")
+            .setMessage(sb)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun updateNight() {

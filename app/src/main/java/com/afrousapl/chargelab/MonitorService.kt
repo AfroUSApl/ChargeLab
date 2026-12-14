@@ -88,6 +88,7 @@ class MonitorService : Service() {
                 // capacity for overnight time estimates: measured from charges, else design
                 val use = h.filter { it.gained >= 10 && it.mAh > 0 }.take(20)
                 val g = use.sumOf { it.gained }
+                ChargeControl.capacityMeasured = g >= 30
                 ChargeControl.capacityMah = if (g >= 30) use.sumOf { it.mAh } / g * 100.0
                 else (if (prefs.designMah > 0) prefs.designMah else modelDesignMah().takeIf { it > 0 } ?: 4500).toDouble()
             } catch (_: Exception) {
