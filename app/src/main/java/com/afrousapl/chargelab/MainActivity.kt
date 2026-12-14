@@ -57,6 +57,11 @@ class MainActivity : Activity() {
     private lateinit var insightTv: TextView
     private var previewBox: FrameLayout? = null
     private var previewViews: BubbleStyle.Views? = null
+    private var sbPreview: FrameLayout? = null
+    private var sbPreviewText: TextView? = null
+    private var sbStatusTv: TextView? = null
+    private var sbOffsetTv: TextView? = null
+    private var sbIconsTv: TextView? = null
     private var nightPhaseTv: TextView? = null
     private var nightTimesTv: TextView? = null
     private var nightMethodTv: TextView? = null
@@ -184,6 +189,7 @@ class MainActivity : Activity() {
         }
         backCb = null
         previewBox = null; previewViews = null
+        sbPreview = null; sbPreviewText = null; sbStatusTv = null; sbOffsetTv = null; sbIconsTv = null
         overlayStatusTv = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
         updateStatusTv = null
@@ -246,6 +252,7 @@ class MainActivity : Activity() {
         pages.add(page(buildNight()))
         pages.add(page(buildSettings()))
         pages.add(page(buildOverlayPage()))
+        pages.add(page(buildStatusBarPage()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         main.addView(content, lp(MATCH, 0, 1f))
 
@@ -301,16 +308,17 @@ class MainActivity : Activity() {
         // system Back on the overlay page returns to Settings (predictive back on Android 13+)
         if (Build.VERSION.SDK_INT >= 33) {
             val cb = backCb as? android.window.OnBackInvokedCallback
-            if (i == 5 && cb == null) {
+            if (i >= 5 && cb == null) {
                 val n = android.window.OnBackInvokedCallback { selectTab(4) }
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, n)
                 backCb = n
-            } else if (i != 5 && cb != null) {
+            } else if (i < 5 && cb != null) {
                 onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
                 backCb = null
             }
         }
         if (i == 5) rebuildPreview()
+        if (i == 6) refreshSbPreview()
         for ((k, p) in pages.withIndex()) p.visibility = if (k == i) View.VISIBLE else View.GONE
         for ((k, t) in navItems.withIndex()) t.setTextColor(if (k == i) Pal.GREEN else Pal.DIM)
         when (i) {
@@ -521,6 +529,7 @@ class MainActivity : Activity() {
     private fun updateLive() {
         if (!::ring.isInitialized) return
         if (currentTab == 3) updateNight()
+        if (currentTab == 6) refreshSbPreview()
         if (currentTab == 5) previewViews?.let {
             BubbleStyle.bind(it, prefs, Monitor.last ?: BubbleStyle.demoSample(), Monitor.smoothW, null)
         }
@@ -1211,6 +1220,7 @@ class MainActivity : Activity() {
         cardTitle(ov, "Overlay, widget & tile")
         switchRow(ov, "Floating overlay", "Live watts bubble over other apps", prefs.overlay) { on -> setOverlayOn(on) }
         ov.addView(button("Customise overlay ›", filled = true) { selectTab(5) }, lp().apply { topMargin = dp(4); bottomMargin = dp(6) })
+        ov.addView(button("Status bar text ›") { selectTab(6) }, lp().apply { bottomMargin = dp(6) })
         switchRow(ov, "Overlay only while charging", null, prefs.overlayOnlyCharging) { prefs.overlayOnlyCharging = it }
         overlayStatusTv = text("", 12f, Pal.DIM).apply { setPadding(0, dp(2), 0, dp(6)) }
         ov.addView(overlayStatusTv)
@@ -1313,13 +1323,17 @@ class MainActivity : Activity() {
 
     private fun setOverlayOn(on: Boolean) {
         prefs.overlay = on
-        if (on && !Monitor.running) MonitorService.start(this)
-        if (on && !Settings.canDrawOverlays(this) && Root.available == true) {
+        if (on) ensureOverlayPermission()
+    }
+
+    private fun ensureOverlayPermission() {
+        if (!Monitor.running) MonitorService.start(this)
+        if (!Settings.canDrawOverlays(this) && Root.available == true) {
             Thread {
                 Root.exec("appops set $packageName SYSTEM_ALERT_WINDOW allow")
                 runOnUiThread { toast(if (Settings.canDrawOverlays(this)) "Permission granted with root" else "Please allow 'Appear on top'") }
             }.start()
-        } else if (on && !Settings.canDrawOverlays(this)) {
+        } else if (!Settings.canDrawOverlays(this)) {
             toast("Allow ChargeLab to display over other apps")
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -1412,6 +1426,149 @@ class MainActivity : Activity() {
             toast("Overlay moved to the top left")
         }, lp().apply { topMargin = dp(8) })
         cols.add(beh)
+        return col
+    }
+
+    // ---- status bar text page ----
+
+    private fun sbChanged() {
+        prefs.ovStyleVersion = prefs.ovStyleVersion + 1
+        refreshSbPreview()
+    }
+
+    /** Mock status bar: clock left, camera dot centre, icons right, our text where it will appear. */
+    private fun refreshSbPreview() {
+        val box = sbPreview ?: return
+        val t = sbPreviewText ?: return
+        val s = Monitor.last ?: BubbleStyle.demoSample()
+        val w = if (Monitor.smoothW.isNaN()) s.watt else Monitor.smoothW
+        t.text = StatusStyle.text(prefs, s, w)
+        t.textSize = prefs.sbFontSize.toFloat()
+        t.typeface = Typeface.create(if (prefs.sbBold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        t.setTextColor(StatusStyle.colour(prefs, s))
+        if (prefs.sbShadow) t.setShadowLayer(dp(2).toFloat(), 0f, 1f, 0xB0000000.toInt()) else t.setShadowLayer(0f, 0f, 0f, 0)
+        sbStatusTv?.text = "Status: " + (if (Monitor.running) StatusText.status else "monitor not running")
+        sbOffsetTv?.text = (if (prefs.sbOffset > 0) "+" else "") + "${prefs.sbOffset} dp"
+        sbIconsTv?.text = "${prefs.sbRightIcons} dp"
+        box.post {
+            val bw = box.width
+            val tw = t.paint.measureText(t.text.toString()).toInt() + dp(4)
+            val off = dp(prefs.sbOffset)
+            var x = when (prefs.sbPosition) {
+                1 -> bw / 2 + dp(14)
+                2 -> bw / 2 - dp(14) - tw
+                3 -> bw - dp(prefs.sbRightIcons) - tw
+                else -> dp(66)
+            }
+            x = (x + off).coerceIn(0, (bw - tw).coerceAtLeast(0))
+            t.layoutParams = FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = x }
+            t.requestLayout()
+        }
+    }
+
+    private fun buildStatusBarPage(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
+        top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(4), dp(8), dp(12), dp(8))
+            setOnClickListener { selectTab(4) }
+        })
+        top.addView(text("Status bar text", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        col.addView(top)
+
+        // preview: a mock status bar
+        val pc = card()
+        cardTitle(pc, "Preview", "approximate")
+        val bar = FrameLayout(this).apply {
+            background = roundBg(0xFF0B0B0E.toInt(), 10f, null)
+        }
+        bar.addView(text("23:59", 13f, 0xFFFFFFFF.toInt(), bold = true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }, FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = dp(16) })
+        bar.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF000000.toInt()); setStroke(dp(1), 0xFF2A2A30.toInt())
+            }
+        }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
+        bar.addView(text("▴ ▮▮▮ ▭", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL },
+            FrameLayout.LayoutParams(WRAP, MATCH, Gravity.END).apply { rightMargin = dp(14) })
+        sbPreviewText = text("", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false }
+        bar.addView(sbPreviewText, FrameLayout.LayoutParams(WRAP, MATCH))
+        sbPreview = bar
+        pc.addView(bar, lp(MATCH, dp(34)))
+        sbStatusTv = text("", 11.5f, Pal.DIM).apply { setPadding(0, dp(8), 0, 0) }
+        pc.addView(sbStatusTv)
+        pc.addView(text("Icon widths differ between phones – use Fine-tune to line it up on your real status bar.", 11.5f, Pal.DIM))
+        col.addView(pc)
+
+        val cols = split(col)
+
+        val pos = card()
+        cardTitle(pos, "Position")
+        switchRow(pos, "Show text in the status bar", "Needs 'Appear on top', like the overlay", prefs.sbOn) { on ->
+            prefs.sbOn = on
+            if (on) ensureOverlayPermission()
+            sbChanged()
+        }
+        cycleRow(pos, "Where", null, listOf(0, 1, 2, 3), { prefs.sbPosition }, { StatusStyle.POSITIONS[it] }) {
+            prefs.sbPosition = it; prefs.sbOffset = 0; sbChanged()
+        }
+        fun stepper(title: String, sub: String, get: () -> Int, set: (Int) -> Unit, step: Int, min: Int, max: Int): TextView {
+            val row = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
+            val texts = vbox()
+            texts.addView(text(title, 15f))
+            texts.addView(text(sub, 12f, Pal.DIM))
+            row.addView(texts, lp(0, WRAP, 1f))
+            val value = text("", 14f, Pal.TEXT, bold = true).apply { gravity = Gravity.CENTER; minWidth = dp(64) }
+            fun b(label: String, d: Int) = text(label, 18f, Pal.GREEN, bold = true).apply {
+                gravity = Gravity.CENTER
+                background = roundBg(Pal.GREEN_DARK, 16f, null)
+                setOnClickListener { set((get() + d).coerceIn(min, max)); sbChanged() }
+            }
+            row.addView(b("−", -step), lp(dp(40), dp(36)))
+            row.addView(value)
+            row.addView(b("+", step), lp(dp(40), dp(36)))
+            pos.addView(row)
+            return value
+        }
+        sbOffsetTv = stepper("Fine-tune", "Move left (−) or right (+)", { prefs.sbOffset }, { prefs.sbOffset = it }, 2, -120, 120)
+        sbIconsTv = stepper("Right icons width", "For 'Right – before icons'", { prefs.sbRightIcons }, { prefs.sbRightIcons = it }, 4, 40, 220)
+        cols.add(pos)
+
+        val look = card()
+        cardTitle(look, "Text")
+        cycleRow(look, "Font size", null, (8..18).toList(), { prefs.sbFontSize }, { "$it sp" }) { prefs.sbFontSize = it; sbChanged() }
+        cycleRow(look, "Colour", "Use Black if your status bar icons are dark", listOf(0, 1, 2, 3, 4), { prefs.sbColour },
+            { StatusStyle.COLOURS[it] }) { prefs.sbColour = it; sbChanged() }
+        switchRow(look, "Bold", null, prefs.sbBold) { prefs.sbBold = it; sbChanged() }
+        switchRow(look, "Shadow", "Readable on light backgrounds", prefs.sbShadow) { prefs.sbShadow = it; sbChanged() }
+        switchRow(look, "Compact", "Spaces instead of ' · '", prefs.sbCompact) { prefs.sbCompact = it; sbChanged() }
+        cols.add(look)
+
+        val show = card()
+        cardTitle(show, "Show")
+        switchRow(show, "Watts", null, prefs.sbWatts) { prefs.sbWatts = it; sbChanged() }
+        switchRow(show, "Battery %", "Handy if your status bar hides the percentage", prefs.sbPct) { prefs.sbPct = it; sbChanged() }
+        switchRow(show, "Battery temperature", null, prefs.sbTemp) { prefs.sbTemp = it; sbChanged() }
+        switchRow(show, "Current (A)", null, prefs.sbAmps) { prefs.sbAmps = it; sbChanged() }
+        switchRow(show, "Voltage (V)", null, prefs.sbVolts) { prefs.sbVolts = it; sbChanged() }
+        switchRow(show, "Time to full", "While charging", prefs.sbTime) { prefs.sbTime = it; sbChanged() }
+        cols.add(show)
+
+        val beh = card()
+        cardTitle(beh, "When to show")
+        switchRow(beh, "Only while charging", null, prefs.sbOnlyCharging) { prefs.sbOnlyCharging = it; sbChanged() }
+        switchRow(beh, "Hide in full-screen apps", "Videos, games, camera", prefs.sbHideFullscreen) { prefs.sbHideFullscreen = it; sbChanged() }
+        switchRow(beh, "Hide in landscape", null, prefs.sbHideLandscape) { prefs.sbHideLandscape = it; sbChanged() }
+        cols.add(beh)
+
+        val ic = card()
+        cardTitle(ic, "Notification icon", "alternative")
+        switchRow(ic, "Watts as notification icon", "Shows e.g. '10 W' as ChargeLab's icon. Always matches the system style, but Android only allows it on the left, after other notification icons, in the system colour.", prefs.sbIcon) {
+            prefs.sbIcon = it
+            toast("Updates with the next reading")
+        }
+        cols.add(ic)
         return col
     }
 

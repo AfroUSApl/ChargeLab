@@ -324,6 +324,197 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
     }
 }
 
+/** What the status-bar text shows and how it looks – shared by the real text and the preview. */
+object StatusStyle {
+    val POSITIONS = listOf("Left – after the clock", "Centre – right of camera", "Centre – left of camera", "Right – before icons")
+    val COLOURS = listOf("White", "Status (green / amber)", "Green", "Amber", "Black")
+
+    fun text(prefs: Prefs, s: Sample?, w: Double): String {
+        if (s == null) return "— W"
+        val parts = ArrayList<String>()
+        if (prefs.sbWatts) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), if (Math.abs(w) >= 10) 1 else 1)) + "W")
+        if (prefs.sbPct) parts.add("${s.pct}%")
+        if (prefs.sbTemp) parts.add("${fmt(s.battTemp, 0)}°")
+        if (prefs.sbAmps) parts.add("${fmt(Math.abs(s.amp), 2)}A")
+        if (prefs.sbVolts) parts.add("${fmt(s.volt, 2)}V")
+        if (prefs.sbTime && s.plugged > 0 && s.ttfSec > 0) {
+            val m = (s.ttfSec + 59) / 60
+            parts.add(if (m >= 60) "${m / 60}h${String.format(java.util.Locale.US, "%02d", m % 60)}" else "${m}m")
+        }
+        if (parts.isEmpty()) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
+        return parts.joinToString(if (prefs.sbCompact) " " else " · ")
+    }
+
+    fun colour(prefs: Prefs, s: Sample?): Int = when (prefs.sbColour) {
+        1 -> if (s != null && s.plugged > 0) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt()
+        2 -> 0xFF3DDC97.toInt()
+        3 -> 0xFFFFB547.toInt()
+        4 -> 0xFF111111.toInt()
+        else -> 0xFFFFFFFF.toInt()
+    }
+
+    /** Watts drawn as a white status-bar notification icon (the system tints it). */
+    fun iconBitmap(ctx: Context, w: Double): android.graphics.Bitmap {
+        val d = ctx.resources.displayMetrics.density
+        val size = (24 * d).toInt().coerceAtLeast(24)
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt(); textAlign = android.graphics.Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        }
+        val num = if (w.isNaN()) "—" else if (Math.abs(w) >= 10) Math.round(Math.abs(w)).toString() else fmt(Math.abs(w), 1)
+        p.textSize = size * (if (num.length >= 3) 0.52f else 0.62f)
+        c.drawText(num, size / 2f, size * 0.58f, p)
+        p.textSize = size * 0.36f
+        p.typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+        c.drawText("W", size / 2f, size * 0.95f, p)
+        return bmp
+    }
+}
+
+/**
+ * Text drawn in the status-bar row (an untouchable, transparent overlay window at the very top).
+ * Positions: after the clock, either side of the camera cutout, or before the right-hand icons;
+ * fine-tuned by the user because icon widths differ between phones.
+ */
+class StatusText(private val ctx: Context, private val prefs: Prefs) {
+    private val wm = ctx.getSystemService(WindowManager::class.java)
+    private var tv: TextView? = null
+    private var lp: WindowManager.LayoutParams? = null
+    private var builtVersion = -1
+    /** false while an app hides the status bar (full-screen video, games) */
+    @Volatile private var barVisible = true
+
+    companion object {
+        @Volatile var status = "Off"
+    }
+
+    private fun statusBarHeight(): Int {
+        val id = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) ctx.resources.getDimensionPixelSize(id) else (24 * ctx.resources.displayMetrics.density).toInt()
+    }
+
+    private fun screenW(): Int = if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.width()
+    else { val dm = android.util.DisplayMetrics(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm); dm.widthPixels }
+
+    /** Camera cutout rectangle in the top edge, if any. */
+    private fun cutout(): android.graphics.Rect? {
+        return try {
+            val dc = if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.windowInsets.displayCutout
+            else @Suppress("DEPRECATION") wm.defaultDisplay.cutout
+            dc?.boundingRects?.firstOrNull { it.top <= 0 + 5 && it.width() < screenW() / 2 }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun update(s: Sample?, w: Double) {
+        val landscape = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val reason = when {
+            !prefs.sbOn -> "Off"
+            !Settings.canDrawOverlays(ctx) -> "Waiting for 'Appear on top' permission"
+            s == null -> "Waiting for first battery reading"
+            prefs.sbOnlyCharging && s.plugged == 0 -> "Hidden – shows only while charging"
+            prefs.sbHideLandscape && landscape -> "Hidden in landscape"
+            prefs.sbHideFullscreen && !barVisible -> "Hidden – an app is full screen"
+            else -> null
+        }
+        if (reason != null) {
+            status = reason
+            // keep the window while hidden only by full screen, so we notice when the bar comes back
+            if (reason.startsWith("Hidden – an app")) tv?.visibility = android.view.View.INVISIBLE else hide()
+            return
+        }
+        if (tv != null && builtVersion != prefs.ovStyleVersion) hide()
+        if (tv == null) show()
+        val t = tv ?: return
+        t.visibility = android.view.View.VISIBLE
+        val txt = StatusStyle.text(prefs, s, w)
+        if (t.text.toString() != txt) {
+            t.text = txt
+            t.post { reposition() }
+        }
+        t.setTextColor(StatusStyle.colour(prefs, s))
+    }
+
+    private fun show() {
+        val d = ctx.resources.displayMetrics.density
+        val h = statusBarHeight()
+        val t = TextView(ctx).apply {
+            textSize = prefs.sbFontSize.toFloat()
+            typeface = Typeface.create(if (prefs.sbBold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            setPadding((2 * d).toInt(), 0, (2 * d).toInt(), 0)
+            if (prefs.sbShadow) setShadowLayer(2.5f * d, 0f, 0.5f * d, 0xB0000000.toInt())
+            text = StatusStyle.text(prefs, Monitor.last, Monitor.smoothW)
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, h,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0; y = 0
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                setFitInsetsTypes(0)
+            } else if (android.os.Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            // untouchable windows must be partly see-through on Android 12+ (text stays crisp)
+            if (android.os.Build.VERSION.SDK_INT >= 31) alpha = 0.8f
+        }
+        // full-screen detection: the status bar inset disappears when an app hides it
+        t.setOnApplyWindowInsetsListener { v, insets ->
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                barVisible = insets.isVisible(android.view.WindowInsets.Type.statusBars())
+            }
+            v.onApplyWindowInsets(insets)
+        }
+        try {
+            wm.addView(t, params)
+            tv = t; lp = params; builtVersion = prefs.ovStyleVersion
+            status = "Showing ✓"
+            t.post { reposition() }
+        } catch (e: Exception) {
+            tv = null
+            status = "Error: " + e.javaClass.simpleName + ": " + (e.message ?: "")
+        }
+    }
+
+    /** Recalculate x for the chosen position (also after rotation or a text-width change). */
+    fun reposition() {
+        val t = tv ?: return
+        val p = lp ?: return
+        val d = ctx.resources.displayMetrics.density
+        val sw = screenW()
+        val tw = if (t.width > 0) t.width else t.paint.measureText(t.text.toString()).toInt() + (4 * d).toInt()
+        val cut = cutout()
+        val off = (prefs.sbOffset * d).toInt()
+        var x = when (prefs.sbPosition) {
+            1 -> if (cut != null) cut.right + (6 * d).toInt() else sw / 2 + (8 * d).toInt()
+            2 -> if (cut != null) cut.left - (6 * d).toInt() - tw else sw / 2 - (8 * d).toInt() - tw
+            3 -> sw - (prefs.sbRightIcons * d).toInt() - tw
+            else -> (66 * d).toInt()   // typical: 16 dp padding + "23:59" clock + small gap
+        }
+        x = (x + off).coerceIn(0, (sw - tw).coerceAtLeast(0))
+        val h = statusBarHeight()
+        if (p.x != x || p.height != h) {
+            p.x = x; p.height = h
+            try { wm.updateViewLayout(t, p) } catch (_: Exception) {}
+        }
+    }
+
+    fun hide() {
+        tv?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        tv = null; lp = null
+    }
+}
+
 /** Home-screen widget: watts, % and status. Pushed from MonitorService. */
 class ChargeWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {

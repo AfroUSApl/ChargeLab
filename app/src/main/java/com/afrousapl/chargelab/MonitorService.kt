@@ -54,6 +54,7 @@ class MonitorService : Service() {
     private var lastNotify = 0L
     private var lastPlugged = -1
     private var overlay: Overlay? = null
+    private var statusText: StatusText? = null
     private var pm: PowerManager? = null
 
     private val tick = object : Runnable {
@@ -122,6 +123,7 @@ class MonitorService : Service() {
         createChannels()
         pm = getSystemService(PowerManager::class.java)
         overlay = Overlay(this, prefs)
+        statusText = StatusText(this, prefs)
         // 0x40000000 = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE (Android 14+)
         if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(ID_FG, buildIdle(null), 0x40000000)
         else startForeground(ID_FG, buildIdle(null))
@@ -162,6 +164,8 @@ class MonitorService : Service() {
         finishSession()
         Thread { try { ChargeControl.release() } catch (_: Exception) {} }.start()
         overlay?.hide()
+        statusText?.hide()
+        StatusText.status = "Monitor service not running"
         Overlay.status = "Monitor service not running"
         Drain.save(this)
         Monitor.running = false
@@ -177,8 +181,8 @@ class MonitorService : Service() {
     /** Rotation / fold / resolution change: keep the overlay bubble on screen. */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        main.postDelayed({ overlay?.reposition() }, 150)
-        main.postDelayed({ overlay?.reposition() }, 800)
+        main.postDelayed({ overlay?.reposition(); statusText?.reposition() }, 150)
+        main.postDelayed({ overlay?.reposition(); statusText?.reposition() }, 800)
     }
 
     // ---- main-thread logic ----
@@ -217,6 +221,7 @@ class MonitorService : Service() {
         }
         hourly(s.t)
         overlay?.update(s, Monitor.smoothW)
+        statusText?.update(s, Monitor.smoothW)
         ChargeWidget.push(this, s, Monitor.smoothW, s.plugged != lastPlugged)
         ChargeTile.request(this, s.plugged != lastPlugged)
 
@@ -337,8 +342,10 @@ class MonitorService : Service() {
         ChargeControl.plan?.let { parts.add(0, it.phase) }
         parts.add("${fmt(s.battTemp, 1)} °C")
         if (ses != null) parts.add(fmtDur(ses.durationMs))
+        val small = if (prefs.sbIcon) Icon.createWithBitmap(StatusStyle.iconBitmap(this, w))
+        else Icon.createWithResource(this, R.drawable.ic_bolt)
         return Notification.Builder(this, CH_LIVE)
-            .setSmallIcon(R.drawable.ic_bolt)
+            .setSmallIcon(small)
             .setContentTitle(title)
             .setContentText(parts.joinToString(" · "))
             .setSubText(s.charger.ifEmpty { null })

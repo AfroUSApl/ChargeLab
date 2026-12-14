@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.4 |
+| **Version** | 2.5 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,25 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.4: overlay customisation
+## 🆕 What's new in 2.5: status bar text
+**Settings → Overlay → Status bar text ›** puts live data straight into the status-bar row:
+- **Position:**
+  - left, after the clock
+  - centre, right or left of the camera cutout
+  - right, before the Wi-Fi, signal and battery icons
+  - plus **fine-tune** (± dp) and an adjustable width for the right-hand icons, because icon widths differ between phones
+- **Text:** font size 8–18 sp, colour (white, status green/amber, green, amber, black), bold, shadow, compact.
+- **Show:** watts, battery %, temperature, amps, volts, time to full.
+- **When:**
+  - only while charging
+  - **hide in full-screen apps** (videos, games)
+  - hide in landscape
+- **Preview:** a mock status bar shows roughly where the text will sit.
+- **Alternative: watts as the notification icon.** It always matches the system style, but Android only allows it on the left, after other notification icons.
+
+Android doesn't let apps add real status-bar icons, so ChargeLab draws a transparent, untouchable text window in the status-bar row. It needs the same "Appear on top" permission as the overlay, and it hides under the notification shade.
+
+## What's new in 2.4: overlay customisation
 **Settings → Overlay → Customise overlay ›** opens a dedicated page with a **live preview**:
 - **Look:**
   - **Shape:** pill, rounded, circle or text only

@@ -237,6 +237,68 @@ class Prefs(ctx: Context) {
     var ovTapOpen: Boolean
         get() = b("ovTapOpen", true)
         set(v) = setB("ovTapOpen", v)
+    // ---- status bar text ----
+    var sbOn: Boolean
+        get() = b("sbOn", false)
+        set(v) = setB("sbOn", v)
+    /** 0 left after clock, 1 right of cutout, 2 left of cutout, 3 right before icons */
+    var sbPosition: Int
+        get() = i("sbPos", 0)
+        set(v) = setI("sbPos", v)
+    /** fine-tune in dp (negative = left) */
+    var sbOffset: Int
+        get() = i("sbOffset", 0)
+        set(v) = setI("sbOffset", v)
+    /** width reserved for the right-hand system icons, dp */
+    var sbRightIcons: Int
+        get() = i("sbRightIcons", 96)
+        set(v) = setI("sbRightIcons", v)
+    var sbFontSize: Int
+        get() = i("sbFont", 12)
+        set(v) = setI("sbFont", v)
+    var sbBold: Boolean
+        get() = b("sbBold", true)
+        set(v) = setB("sbBold", v)
+    var sbShadow: Boolean
+        get() = b("sbShadow", false)
+        set(v) = setB("sbShadow", v)
+    var sbColour: Int
+        get() = i("sbColour", 0)
+        set(v) = setI("sbColour", v)
+    var sbCompact: Boolean
+        get() = b("sbCompact", false)
+        set(v) = setB("sbCompact", v)
+    var sbWatts: Boolean
+        get() = b("sbWatts", true)
+        set(v) = setB("sbWatts", v)
+    var sbPct: Boolean
+        get() = b("sbPct", false)
+        set(v) = setB("sbPct", v)
+    var sbTemp: Boolean
+        get() = b("sbTemp", false)
+        set(v) = setB("sbTemp", v)
+    var sbAmps: Boolean
+        get() = b("sbAmps", false)
+        set(v) = setB("sbAmps", v)
+    var sbVolts: Boolean
+        get() = b("sbVolts", false)
+        set(v) = setB("sbVolts", v)
+    var sbTime: Boolean
+        get() = b("sbTime", false)
+        set(v) = setB("sbTime", v)
+    var sbOnlyCharging: Boolean
+        get() = b("sbOnlyCharging", false)
+        set(v) = setB("sbOnlyCharging", v)
+    var sbHideFullscreen: Boolean
+        get() = b("sbHideFs", true)
+        set(v) = setB("sbHideFs", v)
+    var sbHideLandscape: Boolean
+        get() = b("sbHideLand", false)
+        set(v) = setB("sbHideLand", v)
+    /** show watts as the notification's status-bar icon */
+    var sbIcon: Boolean
+        get() = b("sbIcon", false)
+        set(v) = setB("sbIcon", v)
     var chartSeries: String
         get() = sp.getString("series", "W,C") ?: "W,C"
         set(v) = sp.edit().putString("series", v).apply()
