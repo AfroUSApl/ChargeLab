@@ -303,6 +303,10 @@ class Prefs(ctx: Context) {
     var sbIcon: Boolean
         get() = b("sbIcon", false)
         set(v) = setB("sbIcon", v)
+    /** last version whose "What's new" was shown */
+    var lastSeenCode: Int
+        get() = i("lastSeenCode", 0)
+        set(v) = setI("lastSeenCode", v)
     var chartSeries: String
         get() = sp.getString("series", "W,C") ?: "W,C"
         set(v) = sp.edit().putString("series", v).apply()

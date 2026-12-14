@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.6 |
+| **Version** | 2.7 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,14 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.6
+## 🆕 What's new in 2.7: friendlier updates
+- **Update available screen:** the new version, its download size and **what's new**, before you download.
+- **Progress bar while downloading:** MB downloaded and %, with **Cancel**, then "Checking file… ✓" and "Installing…". Automatic background updates show the same progress in a notification, and the overlay badge shows **⬆ 52%**.
+- **Rooted phones reopen ChargeLab by themselves** after a silent update.
+- **"What's new" after every update,** including all the versions you skipped. Also reachable from the "updated" notification and **Settings → App updates → Version history**.
+- The full change list is in [`app/src/main/res/raw/changelog.md`](app/src/main/res/raw/changelog.md). It's bundled in the APK and used for each release's notes.
+
+## What's new in 2.6
 - **Easier settings:**
   - numbers (font size, levels, offsets, times…) now have **− / +** buttons that stop at the ends, with no more looping round;
   - text choices (colour, position, shape, theme, currency…) open a **dropdown list**.

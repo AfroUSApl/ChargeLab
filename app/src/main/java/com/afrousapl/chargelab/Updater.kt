@@ -29,13 +29,21 @@ object Updater {
     const val GITHUB_URL = "https://github.com/AfroUSApl/ChargeLab/releases/latest/download/update.json"
     const val ACTION_INSTALL = "com.afrousapl.chargelab.INSTALL_UPDATE"
     const val ACTION_CHECK = "com.afrousapl.chargelab.CHECK_UPDATE"
+    const val ACTION_WHATS_NEW = "com.afrousapl.chargelab.WHATS_NEW"
     private const val CH = "updates"
     private const val NOTIF_ID = 20
 
-    class Info(val code: Long, val name: String, val apkUrl: String, val sha256: String, val notes: String)
+    class Info(val code: Long, val name: String, val apkUrl: String, val sha256: String, val notes: String, val size: Long = 0)
+
+    class Cancelled : Exception("Download cancelled")
 
     @Volatile
     var status = ""
+    /** 0–100 while downloading, -1 otherwise (shown in the overlay badge) */
+    @Volatile
+    var downloadPct = -1
+    @Volatile
+    var cancelRequested = false
 
     fun currentCode(ctx: Context): Long = try {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
@@ -92,7 +100,7 @@ object Updater {
         val apkUrl = if (apk.startsWith("http")) apk else URL(base, apk).toString()
         return Info(
             o.optLong("versionCode", 0), o.optString("versionName", "?"), fixUserInfoUrl(apkUrl, base),
-            o.optString("sha256", "").lowercase(), o.optString("notes", "")
+            o.optString("sha256", "").lowercase(), o.optString("notes", ""), o.optLong("size", 0L)
         )
     }
 
@@ -107,10 +115,13 @@ object Updater {
     fun apkFile(ctx: Context) = File(ctx.cacheDir, "update.apk")
 
     /** Downloads and verifies the APK. Throws on error. */
-    fun download(ctx: Context, info: Info, progress: ((Int) -> Unit)? = null): File {
+    /** progress(doneBytes, totalBytes) – totalBytes may be 0 if unknown */
+    fun download(ctx: Context, info: Info, progress: ((Long, Long) -> Unit)? = null): File {
         val f = apkFile(ctx)
+        cancelRequested = false
+        downloadPct = 0
         val c = open(info.apkUrl)
-        val total = c.contentLengthLong
+        val total = c.contentLengthLong.takeIf { it > 0 } ?: info.size
         val md = MessageDigest.getInstance("SHA-256")
         c.inputStream.use { input ->
             f.outputStream().use { out ->
@@ -118,19 +129,26 @@ object Updater {
                 var done = 0L
                 var lastPct = -1
                 while (true) {
+                    if (cancelRequested) {
+                        c.disconnect(); downloadPct = -1
+                        throw Cancelled()
+                    }
                     val n = input.read(buf)
                     if (n < 0) break
                     out.write(buf, 0, n)
                     md.update(buf, 0, n)
                     done += n
-                    if (total > 0) {
-                        val pct = (done * 100 / total).toInt()
-                        if (pct != lastPct) { lastPct = pct; progress?.invoke(pct) }
+                    val pct = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else -1
+                    if (pct != lastPct) {
+                        lastPct = pct
+                        downloadPct = pct.coerceAtLeast(0)
+                        progress?.invoke(done, total)
                     }
                 }
             }
         }
         c.disconnect()
+        downloadPct = -1
         val hash = md.digest().joinToString("") { "%02x".format(it) }
         if (info.sha256.isNotEmpty() && hash != info.sha256) {
             f.delete()
@@ -143,15 +161,26 @@ object Updater {
         return f
     }
 
-    /** Silent install through root. Returns null on success or the error text. The app restarts. */
-    fun installRoot(ctx: Context, f: File): String? {
+    /**
+     * Silent install through root. Runs detached, because Android stops ChargeLab while it is
+     * being replaced. With reopen = true the app is started again once the install finishes.
+     * Returns null when the install was started, or the error text.
+     */
+    fun installRoot(ctx: Context, f: File, reopen: Boolean): String? {
+        val pkg = ctx.packageName
         val tmp = "/data/local/tmp/chargelab_update.apk"
-        val out = Root.exec(
-            "cp '${f.absolutePath}' $tmp && chmod 644 $tmp && pm install -r -i ${ctx.packageName} $tmp 2>&1; rm -f $tmp"
-        ) ?: return "Root not available"
-        val text = out.joinToString(" ").trim()
-        return if (text.contains("Success")) null else text.ifBlank { "pm install failed" }
+        val log = "/data/local/tmp/chargelab_install.log"
+        val after = if (reopen) "am start -n $pkg/.MainActivity -a $ACTION_WHATS_NEW >/dev/null 2>&1" else "true"
+        val cmd = "cp '${f.absolutePath}' $tmp && chmod 644 $tmp && " +
+            "(nohup sh -c 'pm install -r -i $pkg $tmp > $log 2>&1; rm -f $tmp; " +
+            "if grep -q Success $log; then sleep 1; $after; fi' >/dev/null 2>&1 &) ; echo started"
+        val out = Root.exec(cmd) ?: return "Root not available"
+        return if (out.any { it.contains("started") }) null else out.joinToString(" ").ifBlank { "Could not start the installer" }
     }
+
+    /** Reads the result of the last root install (when the app is still alive afterwards = it failed). */
+    fun rootInstallLog(): String =
+        Root.exec("cat /data/local/tmp/chargelab_install.log 2>/dev/null")?.joinToString(" ")?.trim() ?: ""
 
     /** Standard Android installer (shows a confirmation the first time). Call from the foreground. */
     fun installSession(ctx: Context, f: File) {
@@ -195,19 +224,52 @@ object Updater {
                     return@Thread
                 }
                 prefs.updateAvailCode = info.code.toInt(); prefs.updateAvailName = info.name
-                val f = download(ctx, info)
+                var lastShown = -10
+                val f = download(ctx, info) { done, total ->
+                    val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                    if (pct >= lastShown + 5 || pct == 100) {
+                        lastShown = pct
+                        progressNotify(ctx, "Downloading ChargeLab ${info.name}", pct, done, total)
+                    }
+                }
                 if (prefs.updateAutoInstall && Root.available == true) {
-                    notify(ctx, "Updating ChargeLab to ${info.name}…", info.notes, false)
-                    val err = installRoot(ctx, f)
+                    progressNotify(ctx, "Installing ChargeLab ${info.name}…", -1, 0, 0)
+                    val err = installRoot(ctx, f, reopen = false)
                     if (err != null) notify(ctx, "ChargeLab ${info.name} ready", "Auto-install failed – tap to install", true)
                 } else {
                     notify(ctx, "ChargeLab ${info.name} is ready", "Tap to install" + if (info.notes.isNotBlank()) " · ${info.notes}" else "", true)
                 }
                 status = "Version ${info.name} downloaded"
+            } catch (e: Cancelled) {
+                cancelNotification(ctx)
+                status = "Download cancelled"
             } catch (e: Exception) {
+                downloadPct = -1
                 status = "Last check failed: ${e.message}"
             }
         }.start()
+    }
+
+    /** Notification with a progress bar (pct -1 = indeterminate). */
+    fun progressNotify(ctx: Context, title: String, pct: Int, done: Long, total: Long) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        val text = if (total > 0) "${mb(done)} / ${mb(total)} · $pct%" else ""
+        val n = Notification.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_bolt)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setProgress(100, pct.coerceAtLeast(0), pct < 0)
+            .build()
+        nm.notify(NOTIF_ID, n)
+    }
+
+    fun mb(bytes: Long): String = String.format(java.util.Locale.US, "%.1f MB", bytes / 1_048_576.0)
+
+    fun cancelNotification(ctx: Context) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
     }
 
     fun notify(ctx: Context, title: String, text: String, tapToInstall: Boolean) {

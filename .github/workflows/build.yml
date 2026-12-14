@@ -66,9 +66,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "ChargeLab-v${VER}-build${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk ChargeLab.apk
           SHA=$(sha256sum ChargeLab.apk | cut -d' ' -f1)
-          NOTES=$(git log -1 --pretty=%s)
-          jq -n --argjson code "$CODE" --arg name "$VER" --arg sha "$SHA" --arg notes "$NOTES" \
-            '{versionCode: $code, versionName: $name, apk: "ChargeLab.apk", sha256: $sha, notes: $notes}' > update.json
+          # this version's section of the changelog (falls back to the commit title)
+          NOTES=$(awk -v c="(code $CODE)" 'index($0,"## ")==1 { if (f) exit; if (index($0,c)) { f=1; next } } f' app/src/main/res/raw/changelog.md | sed '/^$/d')
+          [ -z "$NOTES" ] && NOTES=$(git log -1 --pretty=%s)
+          SIZE=$(stat -c %s ChargeLab.apk)
+          jq -n --argjson code "$CODE" --arg name "$VER" --arg sha "$SHA" --arg notes "$NOTES" --argjson size "$SIZE" \
+            '{versionCode: $code, versionName: $name, apk: "ChargeLab.apk", sha256: $sha, size: $size, notes: $notes}' > update.json
           cat update.json
 
       - name: Upload to Nextcloud (optional)

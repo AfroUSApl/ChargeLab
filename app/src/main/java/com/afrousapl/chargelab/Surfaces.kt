@@ -119,7 +119,7 @@ object BubbleStyle {
         }
         v.sub.text = parts.joinToString(" · ")
         v.sub.visibility = if (parts.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-        val upd = prefs.ovBadge && !updateName.isNullOrBlank()
+        val upd = (prefs.ovBadge || updateName?.endsWith("%") == true) && !updateName.isNullOrBlank()
         v.badge.visibility = if (upd) android.view.View.VISIBLE else android.view.View.GONE
         if (upd) v.badge.text = "⬆ $updateName"
     }
@@ -201,7 +201,8 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
         if (view != null && builtVersion != prefs.ovStyleVersion) hide()
         if (view == null) show()
         val v = views ?: return
-        BubbleStyle.bind(v, prefs, s, w, if (updateReady()) prefs.updateAvailName else null)
+        val dl = Updater.downloadPct
+        BubbleStyle.bind(v, prefs, s, w, if (dl in 0..100) "$dl%" else if (updateReady()) prefs.updateAvailName else null)
     }
 
     /** Usable screen size in pixels for the current rotation. */

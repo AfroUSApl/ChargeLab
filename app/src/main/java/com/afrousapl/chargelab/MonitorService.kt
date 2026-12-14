@@ -387,5 +387,23 @@ class MonitorService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (Prefs(context).autoStart) MonitorService.start(context)
+        if (intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // the new version announces itself; tapping opens "What's new"
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("updates", "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+            val pi = PendingIntent.getActivity(
+                context, 22, Intent(context, MainActivity::class.java).setAction(Updater.ACTION_WHATS_NEW),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            nm.notify(
+                20, Notification.Builder(context, "updates")
+                    .setSmallIcon(R.drawable.ic_bolt)
+                    .setContentTitle("ChargeLab updated to ${Updater.currentName(context)}")
+                    .setContentText("Tap to see what's new")
+                    .setAutoCancel(true)
+                    .setContentIntent(pi)
+                    .build()
+            )
+        }
     }
 }

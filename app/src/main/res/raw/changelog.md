@@ -1,0 +1,68 @@
+## 2.7 (code 15)
+- Update screen shows the new version, its size and what's new before you download
+- Live progress bar while downloading, with Cancel – also in a notification for automatic updates
+- The overlay badge shows the download percentage (⬆ 52%)
+- Rooted phones: ChargeLab reopens itself after a silent update
+- "What's new" appears after every update, including versions you skipped
+- Settings → App updates → Version history shows all changes
+
+## 2.6 (code 14)
+- Numbers use − / + buttons that stop at the ends (no more looping)
+- Text choices (colour, position, shape…) open a dropdown list
+- Settings → Notifications: hide "Waiting for charger" / "Live charging"
+- Guide to hide Android's "displaying over other apps" notice
+- Camera setting for status bar text: auto-detect, centre punch-hole or none
+
+## 2.5 (code 13)
+- Status bar text: after the clock, beside the camera or before the icons
+- Fine-tune position, font size, colour, bold, shadow and content
+- Hides in full-screen apps
+- Option: watts as the notification icon
+
+## 2.4 (code 12)
+- Overlay customisation page with live preview
+- Shapes, sizes, opacity, colours, one-line layout, content options
+- Hide when full or in landscape, lock position, tap-through
+
+## 2.3.1 (code 11)
+- "How is this time calculated?" explanation with tonight's real numbers
+- More accurate overnight timing (pauses and time at 100% no longer counted)
+
+## 2.3 (code 10)
+- New 🌙 Night tab: fast when low → slow mode → pause → full by your alarm
+- Slow-mode and pause tests
+
+## 2.2 (code 9)
+- Custom charge limit (root)
+- "Why is it slow?" explanations on the Live tab
+- Cable / port and slower-than-usual charger alerts
+- Weekly report and electricity cost
+- Update badge on the overlay, tablet side rail
+
+## 2.1.2 (code 8)
+- Neutral example address in update settings
+
+## 2.1.1 (code 7)
+- Signing key moved to GitHub Secrets
+
+## 2.1 (code 6)
+- Overlay stays on screen after rotation
+- In-app updates from GitHub, your website or Nextcloud
+
+## 2.0.1 (code 5)
+- Overlay status and Test overlay button
+
+## 2.0 (code 4)
+- Floating overlay, home-screen widget and Quick Settings tile
+- Charger comparison, battery drain tracking, speed-by-% graph
+- Capacity trend, backup & restore, themes incl. Material You
+- Targets Android 16
+
+## 1.2 (code 3)
+- Health measured from real charging instead of the charge counter
+
+## 1.1 (code 2)
+- Tablet / landscape layout and more data without root
+
+## 1.0 (code 1)
+- First release

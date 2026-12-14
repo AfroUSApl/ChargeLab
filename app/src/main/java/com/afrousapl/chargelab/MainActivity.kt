@@ -118,6 +118,7 @@ class MainActivity : Activity() {
         loadHealth()
         selectTab(0)
         handleIntent(intent)
+        if (intent?.action != Updater.ACTION_WHATS_NEW) window.decorView.post { maybeShowWhatsNew() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -127,6 +128,10 @@ class MainActivity : Activity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        if (i?.action == Updater.ACTION_WHATS_NEW) {
+            maybeShowWhatsNew(force = prefs.lastSeenCode >= Updater.currentCode(this))
+            return
+        }
         if (i?.action == Updater.ACTION_CHECK) {
             selectTab(4)
             checkForUpdate()
@@ -1285,6 +1290,7 @@ class MainActivity : Activity() {
             prefs.updateAutoInstall = it
         }
         up.addView(button("Check for updates now") { checkForUpdate() }, lp().apply { topMargin = dp(8) })
+        up.addView(button("What's new · version history") { showReleases("📜 Version history", changelog()) }, lp().apply { topMargin = dp(8) })
         cols.add(up)
         refreshUpdateStatus()
 
@@ -1917,12 +1923,7 @@ class MainActivity : Activity() {
                         Updater.status = "Version ${info.name} available"
                         prefs.updateAvailCode = info.code.toInt(); prefs.updateAvailName = info.name
                         refreshUpdateStatus()
-                        AlertDialog.Builder(this)
-                            .setTitle("Update to ${info.name}?")
-                            .setMessage(info.notes.ifBlank { "A new version of ChargeLab is available." })
-                            .setPositiveButton("Download & install") { _, _ -> downloadAndInstall(info) }
-                            .setNegativeButton("Later", null)
-                            .show()
+                        showUpdateAvailable(info)
                     }
                 }
             } catch (e: Exception) {
@@ -1937,35 +1938,170 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    /** "Update available" screen: version, size and what's new, before downloading. */
+    private fun showUpdateAvailable(info: Updater.Info) {
+        val sb = android.text.SpannableStringBuilder()
+        val head = "ChargeLab ${info.name}"
+        sb.append(head)
+        sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, head.length, 0)
+        sb.setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, head.length, 0)
+        sb.append("\nInstalled: ${Updater.currentName(this)}" + if (info.size > 0) "  ·  Download: ${Updater.mb(info.size)}" else "")
+        sb.append("\n\n")
+        val st = sb.length
+        sb.append("What's new\n")
+        sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), st, sb.length, 0)
+        sb.setSpan(android.text.style.ForegroundColorSpan(Pal.GREEN), st, sb.length, 0)
+        sb.append(info.notes.lines().joinToString("\n") { it.trim().removePrefix("- ").let { l -> if (l.isBlank()) "" else "•  $l" } }
+            .ifBlank { "A new version of ChargeLab is available." })
+        AlertDialog.Builder(this)
+            .setTitle("⬆ Update available")
+            .setMessage(sb)
+            .setPositiveButton("Download & install") { _, _ -> downloadAndInstall(info) }
+            .setNegativeButton("Later", null)
+            .show()
+    }
+
+    /** Download with a live progress bar and Cancel; then install. */
     private fun downloadAndInstall(info: Updater.Info) {
+        val box = vbox().apply { setPadding(dp(24), dp(12), dp(24), dp(4)) }
+        val label = text("Downloading ChargeLab ${info.name}…", 14f, Pal.TEXT)
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; isIndeterminate = info.size <= 0
+            progressTintList = android.content.res.ColorStateList.valueOf(Pal.GREEN)
+        }
+        val detail = text("", 12.5f, Pal.MUTED)
+        box.addView(label)
+        box.addView(bar, lp().apply { topMargin = dp(12) })
+        box.addView(detail, lp().apply { topMargin = dp(6) })
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("⬆ Updating")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> Updater.cancelRequested = true }
+            .show()
         Thread {
             try {
-                val f = Updater.download(this, info) { pct -> runOnUiThread { updateStatusTv?.text = "Downloading ${info.name}… $pct%" } }
+                val f = Updater.download(this, info) { done, total ->
+                    runOnUiThread {
+                        if (total > 0) {
+                            val pct = (done * 100 / total).toInt()
+                            bar.isIndeterminate = false
+                            bar.progress = pct
+                            detail.text = "${Updater.mb(done)} / ${Updater.mb(total)}  ·  $pct%"
+                            updateStatusTv?.text = "Downloading ${info.name}… $pct%"
+                        } else detail.text = Updater.mb(done)
+                    }
+                }
                 runOnUiThread {
+                    label.text = "Checking file… ✓\nInstalling ChargeLab ${info.name}…"
+                    bar.isIndeterminate = true
+                    dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = false
+                    detail.text = if (Root.available == true) "ChargeLab will close and reopen by itself in a few seconds."
+                    else "Android will ask you to confirm the update."
                     updateStatusTv?.text = "Installing ${info.name}…"
-                    startInstall(f)
+                    startInstall(f, dlg)
+                }
+            } catch (e: Updater.Cancelled) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    Updater.status = "Download cancelled"
+                    refreshUpdateStatus()
+                    toast("Update cancelled")
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    dlg.dismiss()
                     Updater.status = "Download failed: ${e.message}"
                     refreshUpdateStatus()
-                    toast("Download failed: ${e.message}")
+                    AlertDialog.Builder(this).setTitle("Download failed").setMessage(e.message ?: "Unknown error")
+                        .setPositiveButton("OK", null).show()
                 }
             }
         }.start()
     }
 
-    private fun startInstall(f: java.io.File) {
+    private fun startInstall(f: java.io.File, dlg: AlertDialog? = null) {
         if (Root.available == true) {
             Thread {
-                val err = Updater.installRoot(this, f)
-                // on success the app is replaced and restarted by Android
-                if (err != null) runOnUiThread {
-                    toast("Root install failed – using the normal installer")
-                    sessionInstall(f)
+                val err = Updater.installRoot(this, f, reopen = true)
+                if (err != null) {
+                    runOnUiThread {
+                        dlg?.dismiss()
+                        toast("Root install failed – using the normal installer")
+                        sessionInstall(f)
+                    }
+                    return@Thread
+                }
+                // still alive after 40 s = the install failed (on success Android stops this app)
+                Thread.sleep(40_000)
+                val log = Updater.rootInstallLog()
+                runOnUiThread {
+                    dlg?.dismiss()
+                    if (!log.contains("Success")) {
+                        AlertDialog.Builder(this).setTitle("Update not installed")
+                            .setMessage((log.ifBlank { "No result from the installer." }) + "\n\nTrying the normal installer instead.")
+                            .setPositiveButton("OK") { _, _ -> sessionInstall(f) }.show()
+                    }
                 }
             }.start()
-        } else sessionInstall(f)
+        } else {
+            dlg?.dismiss()
+            sessionInstall(f)
+        }
+    }
+
+    // ---- What's new ----
+
+    private class Release(val name: String, val code: Int, val items: List<String>)
+
+    private fun changelog(): List<Release> {
+        val out = ArrayList<Release>()
+        try {
+            val text = resources.openRawResource(R.raw.changelog).use { it.readBytes().toString(Charsets.UTF_8) }
+            val re = Regex("^## (\\S+) \\(code (\\d+)\\)")
+            var name = ""; var code = 0; var items = ArrayList<String>()
+            for (line in text.lines()) {
+                val m = re.find(line)
+                if (m != null) {
+                    if (name.isNotEmpty()) out.add(Release(name, code, items))
+                    name = m.groupValues[1]; code = m.groupValues[2].toInt(); items = ArrayList()
+                } else if (line.trim().startsWith("- ")) items.add(line.trim().removePrefix("- "))
+            }
+            if (name.isNotEmpty()) out.add(Release(name, code, items))
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun showReleases(title: String, list: List<Release>) {
+        if (list.isEmpty()) return
+        val sb = android.text.SpannableStringBuilder()
+        for ((i, r) in list.withIndex()) {
+            if (i > 0) sb.append("\n")
+            val st = sb.length
+            sb.append("Version ${r.name}\n")
+            sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), st, sb.length, 0)
+            sb.setSpan(android.text.style.ForegroundColorSpan(Pal.GREEN), st, sb.length, 0)
+            for (it in r.items) sb.append("•  ").append(it).append("\n")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(sb)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    /** First launch after an update: show what changed since the last version seen (skipped ones too). */
+    private fun maybeShowWhatsNew(force: Boolean = false) {
+        val cur = Updater.currentCode(this).toInt()
+        val seen = prefs.lastSeenCode
+        if (!force && seen >= cur) return
+        prefs.lastSeenCode = cur
+        Updater.cancelNotification(this)
+        val all = changelog()
+        val newer = all.filter { it.code > seen && it.code <= cur }.take(6)
+        val list = if (newer.isEmpty() || seen == 0) all.take(1) else newer
+        showReleases(if (list.size > 1) "🎉 What's new since your last version" else "🎉 What's new in ${Updater.currentName(this)}", list)
     }
 
     private fun sessionInstall(f: java.io.File) {
