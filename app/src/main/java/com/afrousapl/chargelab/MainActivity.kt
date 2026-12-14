@@ -189,6 +189,7 @@ class MainActivity : Activity() {
         }
         backCb = null
         previewBox = null; previewViews = null
+        sbCamDot = null
         sbPreview = null; sbPreviewText = null; sbStatusTv = null; sbOffsetTv = null; sbIconsTv = null
         overlayStatusTv = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
@@ -1287,6 +1288,41 @@ class MainActivity : Activity() {
         cols.add(up)
         refreshUpdateStatus()
 
+        val nt = card()
+        cardTitle(nt, "Notifications")
+        nt.addView(text(
+            "Android needs a notification while ChargeLab runs in the background, but you can switch it off – monitoring keeps running.",
+            13f, Pal.MUTED
+        ))
+        fun channel(id: String) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, id)
+                )
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
+        nt.addView(button("Hide 'Waiting for charger'") { channel("idle") }, lp().apply { topMargin = dp(10) })
+        nt.addView(button("Hide 'Live charging'") { channel("live") }, lp().apply { topMargin = dp(8) })
+        divider(nt)
+        nt.addView(text(
+            "'ChargeLab is displaying over other apps' comes from Android itself (shown for any app with an overlay or status bar text). " +
+                "To hide it: long-press it in the notification shade → turn it off. Or use the button:",
+            13f, Pal.MUTED
+        ), lp().apply { topMargin = dp(10) })
+        nt.addView(button("Open Android System notifications") {
+            try {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, "android"))
+                toast("Find 'Apps displaying over other apps' (or ChargeLab) and turn it off")
+            } catch (_: Exception) {
+                toast("Long-press the notification in the shade and turn it off")
+            }
+        }, lp().apply { topMargin = dp(8) })
+        cols.add(nt)
+
         val sys = card()
         cardTitle(sys, "System")
         sys.addView(text(
@@ -1431,6 +1467,20 @@ class MainActivity : Activity() {
 
     // ---- status bar text page ----
 
+    /** Centre-top camera cutout of this screen, as a fraction of the width (null = none). */
+    private fun detectedCamera(): Pair<Float, Float>? {
+        return try {
+            val dc = window.decorView.rootWindowInsets?.displayCutout ?: return null
+            val w = window.decorView.width.takeIf { it > 0 } ?: return null
+            val r = dc.boundingRects.firstOrNull { it.top <= 5 && it.width() < w / 2 } ?: return null
+            Pair(r.left.toFloat() / w, r.right.toFloat() / w)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private var sbCamDot: View? = null
+
     private fun sbChanged() {
         prefs.ovStyleVersion = prefs.ovStyleVersion + 1
         refreshSbPreview()
@@ -1454,9 +1504,19 @@ class MainActivity : Activity() {
             val bw = box.width
             val tw = t.paint.measureText(t.text.toString()).toInt() + dp(4)
             val off = dp(prefs.sbOffset)
+            val cam = when (prefs.sbCamera) {
+                2 -> null
+                1 -> Pair(0.5f, 0.5f)
+                else -> detectedCamera()
+            }
+            sbCamDot?.visibility = if (cam != null) View.VISIBLE else View.GONE
+            val camC = if (cam != null) ((cam.first + cam.second) / 2 * bw).toInt() else bw / 2
+            sbCamDot?.let { dot ->
+                dot.layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL).apply { leftMargin = camC - dp(7) }
+            }
             var x = when (prefs.sbPosition) {
-                1 -> bw / 2 + dp(14)
-                2 -> bw / 2 - dp(14) - tw
+                1 -> if (cam != null) camC + dp(14) else bw / 2 + dp(8)
+                2 -> if (cam != null) camC - dp(14) - tw else bw / 2 - dp(8) - tw
                 3 -> bw - dp(prefs.sbRightIcons) - tw
                 else -> dp(66)
             }
@@ -1485,11 +1545,13 @@ class MainActivity : Activity() {
         bar.addView(text("23:59", 13f, 0xFFFFFFFF.toInt(), bold = true).apply {
             gravity = Gravity.CENTER_VERTICAL
         }, FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = dp(16) })
-        bar.addView(View(this).apply {
+        val dot = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF000000.toInt()); setStroke(dp(1), 0xFF2A2A30.toInt())
             }
-        }, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
+        }
+        bar.addView(dot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
+        sbCamDot = dot
         bar.addView(text("▴ ▮▮▮ ▭", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL },
             FrameLayout.LayoutParams(WRAP, MATCH, Gravity.END).apply { rightMargin = dp(14) })
         sbPreviewText = text("", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false }
@@ -1513,6 +1575,13 @@ class MainActivity : Activity() {
         cycleRow(pos, "Where", null, listOf(0, 1, 2, 3), { prefs.sbPosition }, { StatusStyle.POSITIONS[it] }) {
             prefs.sbPosition = it; prefs.sbOffset = 0; sbChanged()
         }
+        cycleRow(pos, "Camera", "Used by the preview and the 'Centre' positions", listOf(0, 1, 2), { prefs.sbCamera },
+            { listOf("Auto-detect", "Centre punch-hole", "No camera")[it] }) {
+            prefs.sbCamera = it; sbChanged()
+        }.also { v -> v.post { (v.parent as? LinearLayout)?.let { r ->
+            val found = if (detectedCamera() != null) "centre camera found" else "no camera cutout found"
+            ((r.getChildAt(0) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = "Auto-detect: $found on this screen"
+        } } }
         fun stepper(title: String, sub: String, get: () -> Int, set: (Int) -> Unit, step: Int, min: Int, max: Int): TextView {
             val row = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
             val texts = vbox()

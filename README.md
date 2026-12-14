@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.5 |
+| **Version** | 2.6 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,14 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.5: status bar text
+## 🆕 What's new in 2.6
+- **Easier settings:**
+  - numbers (font size, levels, offsets, times…) now have **− / +** buttons that stop at the ends, with no more looping round;
+  - text choices (colour, position, shape, theme, currency…) open a **dropdown list**.
+- **Hide notifications:** Settings → Notifications has one-tap buttons to switch off "Waiting for charger" and/or "Live charging". Monitoring keeps running. There's also a guide and button for Android's own "ChargeLab is displaying over other apps" notice.
+- **Camera setting for status bar text:** Auto-detect, Centre punch-hole or No camera. It's used both by the preview and by the "Centre" positions, so tablets without a cutout place the text correctly.
+
+## What's new in 2.5: status bar text
 **Settings → Overlay → Status bar text ›** puts live data straight into the status-bar row:
 - **Position:**
   - left, after the clock

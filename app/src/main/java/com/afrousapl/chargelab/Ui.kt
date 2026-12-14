@@ -124,6 +124,10 @@ fun Context.switchRow(
 }
 
 /** Row that cycles through options on tap. */
+/**
+ * Setting with a list of options. Numeric options get − value + buttons (no wrap-around);
+ * text options (colour, position, shape…) open a dropdown list to pick from.
+ */
 fun Context.cycleRow(
     parent: LinearLayout, title: String, sub: String?, options: List<Int>, get: () -> Int,
     label: (Int) -> String, set: (Int) -> Unit,
@@ -133,17 +137,69 @@ fun Context.cycleRow(
     texts.addView(text(title, 15f))
     if (sub != null) texts.addView(text(sub, 12f, Pal.DIM))
     row.addView(texts, lp(0, WRAP, 1f))
-    val v = text(label(get()), 15f, Pal.GREEN, bold = true).apply {
+    val numeric = options.any { o -> label(o).any { it.isDigit() } }
+    fun idx(): Int = options.indexOf(get()).let { if (it < 0) 0 else it }
+
+    if (numeric) {
+        val v = text(label(get()), 15f, Pal.TEXT, bold = true).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(60)
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        fun btn(sym: String) = text(sym, 19f, Pal.GREEN, bold = true).apply {
+            gravity = Gravity.CENTER
+            background = roundBg(Pal.GREEN_DARK, 16f, null)
+        }
+        val minus = btn("−")
+        val plus = btn("+")
+        fun refresh() {
+            val i = idx()
+            v.text = label(options[i])
+            minus.alpha = if (i == 0) 0.35f else 1f
+            plus.alpha = if (i == options.size - 1) 0.35f else 1f
+        }
+        fun step(d: Int) {
+            val i = idx()
+            val n = (i + d).coerceIn(0, options.size - 1)
+            if (n == i) return
+            set(options[n])
+            refresh()
+        }
+        minus.setOnClickListener { step(-1) }
+        plus.setOnClickListener { step(1) }
+        row.addView(minus, lp(dp(40), dp(36)))
+        row.addView(v, lp(WRAP, WRAP))
+        row.addView(plus, lp(dp(40), dp(36)))
+        refresh()
+        parent.addView(row)
+        return v
+    }
+
+    // text choices → dropdown list
+    val v = text(label(get()) + "  ▾", 14.5f, Pal.GREEN, bold = true).apply {
         background = roundBg(Pal.GREEN_DARK, 14f, null)
-        setPadding(dp(12), dp(5), dp(12), dp(5))
+        setPadding(dp(12), dp(6), dp(12), dp(6))
+        maxWidth = dp(220)
     }
     row.addView(v, lp(WRAP, WRAP))
-    row.setOnClickListener {
-        val cur = options.indexOf(get())
-        val next = options[(cur + 1).mod(options.size)]
-        set(next)
-        v.text = label(next)
+    val open = View.OnClickListener {
+        val menu = android.widget.PopupMenu(this, v)
+        for ((i, o) in options.withIndex()) {
+            val item = menu.menu.add(0, i, i, label(o))
+            item.isCheckable = true
+            item.isChecked = o == get()
+        }
+        menu.menu.setGroupCheckable(0, true, true)
+        menu.setOnMenuItemClickListener { item ->
+            val o = options[item.itemId]
+            set(o)
+            v.text = label(o) + "  ▾"
+            true
+        }
+        menu.show()
     }
+    v.setOnClickListener(open)
+    row.setOnClickListener(open)
     parent.addView(row)
     return v
 }

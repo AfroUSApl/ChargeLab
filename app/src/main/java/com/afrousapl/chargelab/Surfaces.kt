@@ -398,8 +398,13 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
     private fun screenW(): Int = if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.width()
     else { val dm = android.util.DisplayMetrics(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm); dm.widthPixels }
 
-    /** Camera cutout rectangle in the top edge, if any. */
+    /** Camera cutout rectangle in the top edge, if any (respects the user's Camera setting). */
     private fun cutout(): android.graphics.Rect? {
+        val d = ctx.resources.displayMetrics.density
+        when (prefs.sbCamera) {
+            2 -> return null
+            1 -> { val c = screenW() / 2; return android.graphics.Rect(c - (12 * d).toInt(), 0, c + (12 * d).toInt(), (24 * d).toInt()) }
+        }
         return try {
             val dc = if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.windowInsets.displayCutout
             else @Suppress("DEPRECATION") wm.defaultDisplay.cutout

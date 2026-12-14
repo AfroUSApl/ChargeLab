@@ -295,6 +295,10 @@ class Prefs(ctx: Context) {
     var sbHideLandscape: Boolean
         get() = b("sbHideLand", false)
         set(v) = setB("sbHideLand", v)
+    /** camera cutout: 0 auto-detect, 1 centre punch-hole, 2 no camera */
+    var sbCamera: Int
+        get() = i("sbCamera", 0)
+        set(v) = setI("sbCamera", v)
     /** show watts as the notification's status-bar icon */
     var sbIcon: Boolean
         get() = b("sbIcon", false)
