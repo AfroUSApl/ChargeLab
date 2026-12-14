@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.3.1 |
+| **Version** | 2.4 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,26 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.3.1
+## 🆕 What's new in 2.4: overlay customisation
+**Settings → Overlay → Customise overlay ›** opens a dedicated page with a **live preview**:
+- **Look:**
+  - **Shape:** pill, rounded, circle or text only
+  - **Size:** S, M, L or XL
+  - **Background opacity**
+  - **Colours:** status or white
+  - **One-line layout**
+- **Show** (watts are always shown): battery %, battery temperature, amps, volts, time to full or time left, CPU temperature, the ⏸ / 🌙 charge-control icon, and the update badge.
+- **Behaviour:**
+  - only while charging
+  - hide when full
+  - hide in landscape (videos and games)
+  - lock position
+  - tap opens ChargeLab, or touches **pass through** (when locked)
+  - reset position
+
+Changes apply to the floating bubble straight away.
+
+## What's new in 2.3.1
 - **"How is this time calculated?"** on the Night tab opens a popup explaining the resume time, worked through with **your real numbers for tonight**: ready-by time, pause level, measured capacity, slow-mode current and the resulting resume time.
 - **More accurate overnight timing:** the learned "minutes per %" now counts only minutes when the battery was actually charging, and stops the moment it first reaches 100 %. Before, overnight pauses and time sitting at 100 % made it start the final top-up too early.
 

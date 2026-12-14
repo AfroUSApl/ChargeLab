@@ -180,6 +180,63 @@ class Prefs(ctx: Context) {
     var updateAvailName: String
         get() = sp.getString("updAvailName", "") ?: ""
         set(v) = sp.edit().putString("updAvailName", v).apply()
+    // ---- overlay look & behaviour ----
+    /** bumped on every style change so the live overlay rebuilds itself */
+    var ovStyleVersion: Int
+        get() = i("ovVer", 0)
+        set(v) = setI("ovVer", v)
+    var ovShape: Int
+        get() = i("ovShape", 1)
+        set(v) = setI("ovShape", v)
+    var ovSize: Int
+        get() = i("ovSize", 1)
+        set(v) = setI("ovSize", v)
+    var ovOpacity: Int
+        get() = i("ovOpacity", 85)
+        set(v) = setI("ovOpacity", v)
+    var ovOneLine: Boolean
+        get() = b("ovOneLine", false)
+        set(v) = setB("ovOneLine", v)
+    /** 0 status colours, 1 white */
+    var ovColorMode: Int
+        get() = i("ovColor", 0)
+        set(v) = setI("ovColor", v)
+    var ovPct: Boolean
+        get() = b("ovPct", true)
+        set(v) = setB("ovPct", v)
+    var ovTemp: Boolean
+        get() = b("ovTemp", true)
+        set(v) = setB("ovTemp", v)
+    var ovAmps: Boolean
+        get() = b("ovAmps", false)
+        set(v) = setB("ovAmps", v)
+    var ovVolts: Boolean
+        get() = b("ovVolts", false)
+        set(v) = setB("ovVolts", v)
+    var ovTime: Boolean
+        get() = b("ovTime", false)
+        set(v) = setB("ovTime", v)
+    var ovCpu: Boolean
+        get() = b("ovCpu", false)
+        set(v) = setB("ovCpu", v)
+    var ovPhase: Boolean
+        get() = b("ovPhase", true)
+        set(v) = setB("ovPhase", v)
+    var ovBadge: Boolean
+        get() = b("ovBadge", true)
+        set(v) = setB("ovBadge", v)
+    var ovHideLandscape: Boolean
+        get() = b("ovHideLand", false)
+        set(v) = setB("ovHideLand", v)
+    var ovHideFull: Boolean
+        get() = b("ovHideFull", false)
+        set(v) = setB("ovHideFull", v)
+    var ovLock: Boolean
+        get() = b("ovLock", false)
+        set(v) = setB("ovLock", v)
+    var ovTapOpen: Boolean
+        get() = b("ovTapOpen", true)
+        set(v) = setB("ovTapOpen", v)
     var chartSeries: String
         get() = sp.getString("series", "W,C") ?: "W,C"
         set(v) = sp.edit().putString("series", v).apply()

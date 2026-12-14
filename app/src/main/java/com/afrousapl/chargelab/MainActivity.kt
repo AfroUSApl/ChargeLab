@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private lateinit var modeChip: TextView
     private var overlayStatusTv: TextView? = null
     private lateinit var insightTv: TextView
+    private var previewBox: FrameLayout? = null
+    private var previewViews: BubbleStyle.Views? = null
     private var nightPhaseTv: TextView? = null
     private var nightTimesTv: TextView? = null
     private var nightMethodTv: TextView? = null
@@ -177,6 +179,11 @@ class MainActivity : Activity() {
         pages.clear()
         navItems.clear()
         protectSwitches.clear()
+        if (Build.VERSION.SDK_INT >= 33) (backCb as? android.window.OnBackInvokedCallback)?.let {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+        }
+        backCb = null
+        previewBox = null; previewViews = null
         overlayStatusTv = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
         updateStatusTv = null
@@ -238,6 +245,7 @@ class MainActivity : Activity() {
         pages.add(page(buildHealth()))
         pages.add(page(buildNight()))
         pages.add(page(buildSettings()))
+        pages.add(page(buildOverlayPage()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         main.addView(content, lp(MATCH, 0, 1f))
 
@@ -286,8 +294,23 @@ class MainActivity : Activity() {
         addView(child)
     }
 
+    private var backCb: Any? = null
+
     private fun selectTab(i: Int) {
         currentTab = i
+        // system Back on the overlay page returns to Settings (predictive back on Android 13+)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val cb = backCb as? android.window.OnBackInvokedCallback
+            if (i == 5 && cb == null) {
+                val n = android.window.OnBackInvokedCallback { selectTab(4) }
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, n)
+                backCb = n
+            } else if (i != 5 && cb != null) {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+                backCb = null
+            }
+        }
+        if (i == 5) rebuildPreview()
         for ((k, p) in pages.withIndex()) p.visibility = if (k == i) View.VISIBLE else View.GONE
         for ((k, t) in navItems.withIndex()) t.setTextColor(if (k == i) Pal.GREEN else Pal.DIM)
         when (i) {
@@ -498,6 +521,9 @@ class MainActivity : Activity() {
     private fun updateLive() {
         if (!::ring.isInitialized) return
         if (currentTab == 3) updateNight()
+        if (currentTab == 5) previewViews?.let {
+            BubbleStyle.bind(it, prefs, Monitor.last ?: BubbleStyle.demoSample(), Monitor.smoothW, null)
+        }
         overlayStatusTv?.text = "Status: " + (if (Monitor.running) Overlay.status else "Monitor service not running – tap Start on the Live tab") +
             "\nPermission seen by app: " + (if (Settings.canDrawOverlays(this)) "yes" else "no") +
             " · Android ${Build.VERSION.RELEASE}"
@@ -1183,23 +1209,8 @@ class MainActivity : Activity() {
 
         val ov = card()
         cardTitle(ov, "Overlay, widget & tile")
-        switchRow(ov, "Floating overlay", "Live watts bubble over other apps · drag to move, tap to open", prefs.overlay) { on ->
-            prefs.overlay = on
-            if (on && !Monitor.running) MonitorService.start(this)
-            if (on && !Settings.canDrawOverlays(this) && Root.available == true) {
-                // rooted: grant 'Appear on top' directly
-                Thread {
-                    Root.exec("appops set $packageName SYSTEM_ALERT_WINDOW allow")
-                    runOnUiThread { toast(if (Settings.canDrawOverlays(this)) "Permission granted with root" else "Please allow 'Appear on top'") }
-                }.start()
-            } else if (on && !Settings.canDrawOverlays(this)) {
-                toast("Allow ChargeLab to display over other apps")
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                }
-            }
-        }
+        switchRow(ov, "Floating overlay", "Live watts bubble over other apps", prefs.overlay) { on -> setOverlayOn(on) }
+        ov.addView(button("Customise overlay ›", filled = true) { selectTab(5) }, lp().apply { topMargin = dp(4); bottomMargin = dp(6) })
         switchRow(ov, "Overlay only while charging", null, prefs.overlayOnlyCharging) { prefs.overlayOnlyCharging = it }
         overlayStatusTv = text("", 12f, Pal.DIM).apply { setPadding(0, dp(2), 0, dp(6)) }
         ov.addView(overlayStatusTv)
@@ -1296,6 +1307,112 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    // ---- overlay customisation page ----
+
+    private fun setOverlayOn(on: Boolean) {
+        prefs.overlay = on
+        if (on && !Monitor.running) MonitorService.start(this)
+        if (on && !Settings.canDrawOverlays(this) && Root.available == true) {
+            Thread {
+                Root.exec("appops set $packageName SYSTEM_ALERT_WINDOW allow")
+                runOnUiThread { toast(if (Settings.canDrawOverlays(this)) "Permission granted with root" else "Please allow 'Appear on top'") }
+            }.start()
+        } else if (on && !Settings.canDrawOverlays(this)) {
+            toast("Allow ChargeLab to display over other apps")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Any look/content change: save, tell the live overlay to rebuild, refresh the preview. */
+    private fun styleChanged() {
+        prefs.ovStyleVersion = prefs.ovStyleVersion + 1
+        rebuildPreview()
+    }
+
+    private fun rebuildPreview() {
+        val box = previewBox ?: return
+        box.removeAllViews()
+        val v = BubbleStyle.build(this, prefs)
+        BubbleStyle.bind(v, prefs, Monitor.last ?: BubbleStyle.demoSample(), Monitor.smoothW,
+            if (prefs.ovBadge) "2.4" else null)
+        box.addView(v.root, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        previewViews = v
+    }
+
+    private fun buildOverlayPage(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
+        top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(4), dp(8), dp(12), dp(8))
+            setOnClickListener { selectTab(4) }
+        })
+        top.addView(text("Overlay", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        col.addView(top)
+
+        // live preview on a "wallpaper" so transparency and text-only mode are visible
+        val pc = card()
+        cardTitle(pc, "Preview", "live")
+        previewBox = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF3A6EA5.toInt(), 0xFF7A4E9C.toInt(), 0xFFE0A25B.toInt())
+            ).apply { cornerRadius = dp(14).toFloat() }
+            minimumHeight = dp(150)
+        }
+        pc.addView(previewBox, lp(MATCH, dp(170)))
+        pc.addView(text("The update badge is shown here as an example.", 11.5f, Pal.DIM).apply { setPadding(0, dp(6), 0, 0) })
+        col.addView(pc)
+
+        val cols = split(col)
+
+        val look = card()
+        cardTitle(look, "Look")
+        cycleRow(look, "Shape", null, listOf(0, 1, 2, 3), { prefs.ovShape }, { BubbleStyle.SHAPES[it] }) { prefs.ovShape = it; styleChanged() }
+        cycleRow(look, "Size", null, listOf(0, 1, 2, 3), { prefs.ovSize }, { BubbleStyle.SIZES[it] }) { prefs.ovSize = it; styleChanged() }
+        cycleRow(look, "Background opacity", null, listOf(40, 55, 70, 85, 100), { prefs.ovOpacity }, { "$it%" }) {
+            prefs.ovOpacity = it; styleChanged()
+        }
+        cycleRow(look, "Colours", null, listOf(0, 1), { prefs.ovColorMode }, { listOf("Status (green / amber)", "White")[it] }) {
+            prefs.ovColorMode = it; styleChanged()
+        }
+        switchRow(look, "One line", "Everything side by side – slimmer bubble", prefs.ovOneLine) { prefs.ovOneLine = it; styleChanged() }
+        cols.add(look)
+
+        val content = card()
+        cardTitle(content, "Show", "watts always shown")
+        switchRow(content, "Battery %", null, prefs.ovPct) { prefs.ovPct = it; styleChanged() }
+        switchRow(content, "Battery temperature", null, prefs.ovTemp) { prefs.ovTemp = it; styleChanged() }
+        switchRow(content, "Current (A)", null, prefs.ovAmps) { prefs.ovAmps = it; styleChanged() }
+        switchRow(content, "Voltage (V)", null, prefs.ovVolts) { prefs.ovVolts = it; styleChanged() }
+        switchRow(content, "Time to full / time left", null, prefs.ovTime) { prefs.ovTime = it; styleChanged() }
+        switchRow(content, "CPU temperature", "Needs root", prefs.ovCpu) { prefs.ovCpu = it; styleChanged() }
+        switchRow(content, "Paused / slow-mode icon", "⏸ or 🌙 from charge control", prefs.ovPhase) { prefs.ovPhase = it; styleChanged() }
+        switchRow(content, "Update badge", "⬆ when a new version is ready", prefs.ovBadge) { prefs.ovBadge = it; styleChanged() }
+        cols.add(content)
+
+        val beh = card()
+        cardTitle(beh, "Behaviour")
+        switchRow(beh, "Show overlay", null, prefs.overlay) { on -> setOverlayOn(on) }
+        switchRow(beh, "Only while charging", null, prefs.overlayOnlyCharging) { prefs.overlayOnlyCharging = it }
+        switchRow(beh, "Hide when battery is full", null, prefs.ovHideFull) { prefs.ovHideFull = it }
+        switchRow(beh, "Hide in landscape", "Out of the way for videos and games", prefs.ovHideLandscape) { prefs.ovHideLandscape = it }
+        divider(beh)
+        switchRow(beh, "Lock position", "Can't be dragged by accident", prefs.ovLock) { prefs.ovLock = it; styleChanged() }
+        switchRow(beh, "Tap opens ChargeLab", "Off + locked = touches pass through to the app below", prefs.ovTapOpen) {
+            prefs.ovTapOpen = it; styleChanged()
+        }
+        beh.addView(button("Reset position (top left)") {
+            prefs.overlayFx = 0.05f; prefs.overlayFy = 0.15f
+            styleChanged()
+            toast("Overlay moved to the top left")
+        }, lp().apply { topMargin = dp(8) })
+        cols.add(beh)
+        return col
     }
 
     // ---- 🌙 Night tab ----
