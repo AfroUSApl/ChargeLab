@@ -1208,8 +1208,8 @@ class MainActivity : Activity() {
 
         val ap = card()
         cardTitle(ap, "Appearance")
-        cycleRow(ap, "Theme", null, listOf(0, 1, 2), { prefs.themeMode },
-            { listOf("Follow system", "Dark (AMOLED)", "Light")[it] }) {
+        cycleRow(ap, "Theme", "Dark is AMOLED black", listOf(0, 1, 2), { prefs.themeMode },
+            { listOf("System", "Dark", "Light")[it] }) {
             prefs.themeMode = it
             window.decorView.post { rebuildUi() }
         }
@@ -1433,7 +1433,7 @@ class MainActivity : Activity() {
         cycleRow(look, "Background opacity", null, listOf(40, 55, 70, 85, 100), { prefs.ovOpacity }, { "$it%" }) {
             prefs.ovOpacity = it; styleChanged()
         }
-        cycleRow(look, "Colours", null, listOf(0, 1), { prefs.ovColorMode }, { listOf("Status (green / amber)", "White")[it] }) {
+        cycleRow(look, "Colours", "Default: green charging, amber on battery", listOf(0, 1), { prefs.ovColorMode }, { listOf("Default", "White")[it] }) {
             prefs.ovColorMode = it; styleChanged()
         }
         switchRow(look, "One line", "Everything side by side – slimmer bubble", prefs.ovOneLine) { prefs.ovOneLine = it; styleChanged() }
@@ -1601,7 +1601,7 @@ class MainActivity : Activity() {
             prefs.sbPosition = it; prefs.sbOffset = 0; sbChanged()
         }
         cycleRow(pos, "Camera", "Used by the preview and the 'Centre' positions", listOf(0, 1, 2), { prefs.sbCamera },
-            { listOf("Auto-detect", "Centre punch-hole", "No camera")[it] }) {
+            { listOf("Auto", "Centre hole", "None")[it] }) {
             prefs.sbCamera = it; sbChanged()
         }.also { v -> v.post { (v.parent as? LinearLayout)?.let { r ->
             val found = if (detectedCamera() != null) "centre camera found" else "no camera cutout found"
@@ -1632,10 +1632,10 @@ class MainActivity : Activity() {
         val look = card()
         cardTitle(look, "Text")
         cycleRow(look, "Font size", null, (8..18).toList(), { prefs.sbFontSize }, { "$it sp" }) { prefs.sbFontSize = it; sbChanged() }
-        cycleRow(look, "Background", "A pill keeps the text readable on any colour", listOf(0, 1, 2, 3), { prefs.sbBg },
+        cycleRow(look, "Background", "A pill keeps text readable on any colour", listOf(0, 1, 2, 3), { prefs.sbBg },
             { StatusStyle.BACKGROUNDS[it] }) { prefs.sbBg = it; sbChanged() }
-        cycleRow(look, "Colour", "Auto switches to black on light status bars (root). Ignored by the colour and light pills.",
-            listOf(0, 1, 2, 3, 4, 5), { prefs.sbColour }, { StatusStyle.COLOURS[it] }) { prefs.sbColour = it; sbChanged() }
+        cycleRow(look, "Colour", "Default: green charging, amber on battery. Auto: black on light bars (root).",
+            StatusStyle.COLOUR_ORDER, { prefs.sbColour }, { StatusStyle.COLOURS[it] }) { prefs.sbColour = it; sbChanged() }
         switchRow(look, "Bold", null, prefs.sbBold) { prefs.sbBold = it; sbChanged() }
         switchRow(look, "Shadow", "Readable on light backgrounds", prefs.sbShadow) { prefs.sbShadow = it; sbChanged() }
         switchRow(look, "Compact", "Spaces instead of ' · '", prefs.sbCompact) { prefs.sbCompact = it; sbChanged() }

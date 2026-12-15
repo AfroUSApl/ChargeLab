@@ -263,7 +263,7 @@ class Prefs(ctx: Context) {
         get() = b("sbShadow", false)
         set(v) = setB("sbShadow", v)
     var sbColour: Int
-        get() = i("sbColour", 0)
+        get() = i("sbColour", 1)
         set(v) = setI("sbColour", v)
     var sbCompact: Boolean
         get() = b("sbCompact", false)

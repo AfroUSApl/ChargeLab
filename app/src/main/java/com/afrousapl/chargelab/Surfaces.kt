@@ -28,7 +28,7 @@ object BubbleStyle {
 
     /** 0 pill, 1 rounded, 2 circle, 3 text only */
     val SHAPES = listOf("Pill", "Rounded", "Circle", "Text only")
-    val SIZES = listOf("Small", "Medium", "Large", "Extra large")
+    val SIZES = listOf("Small", "Medium", "Large", "XL")
     private val SCALE = floatArrayOf(0.8f, 1.0f, 1.3f, 1.65f)
 
     fun build(ctx: Context, prefs: Prefs): Views {
@@ -327,9 +327,12 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
 
 /** What the status-bar text shows and how it looks – shared by the real text and the preview. */
 object StatusStyle {
-    val POSITIONS = listOf("Left – after the clock", "Centre – right of camera", "Centre – left of camera", "Right – before icons")
-    val COLOURS = listOf("White", "Status (green / amber)", "Green", "Amber", "Black", "Auto – black on light bars (root)")
-    val BACKGROUNDS = listOf("None (transparent)", "Colour pill – black text", "Dark pill", "Light pill – dark text")
+    val POSITIONS = listOf("After clock", "Right of camera", "Left of camera", "Before icons")
+    /** index = stored value; 1 "Default" = green while charging, amber on battery */
+    val COLOURS = listOf("White", "Default", "Green", "Amber", "Black", "Auto")
+    /** order shown in the dropdown */
+    val COLOUR_ORDER = listOf(1, 0, 2, 3, 4, 5)
+    val BACKGROUNDS = listOf("None", "Colour pill", "Dark pill", "Light pill")
 
     /** true = the app on screen has a light status bar (dark icons); null = unknown. Root only. */
     @Volatile var lightBar: Boolean? = null

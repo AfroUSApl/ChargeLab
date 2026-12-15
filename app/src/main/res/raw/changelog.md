@@ -1,3 +1,8 @@
+## 2.8.2 (code 18)
+- Shorter dropdown choices (Default, White, Green, Amber, Black, Auto · After clock, Before icons…)
+- All dropdown buttons have the same size, so text no longer squeezes on tablets
+- "Default" colour = green while charging, amber on battery (now first in the list)
+
 ## 2.8.1 (code 17)
 - Fix: status bar text could disappear for good after a full-screen app (video, game, camera) – it now always comes back when the status bar does
 - Extra safety check that restores the text if Android misses an update

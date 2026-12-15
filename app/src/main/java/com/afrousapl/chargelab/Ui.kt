@@ -176,12 +176,15 @@ fun Context.cycleRow(
     }
 
     // text choices → dropdown list
-    val v = text(label(get()) + "  ▾", 14.5f, Pal.GREEN, bold = true).apply {
+    // every dropdown button has the same width; long names are shortened with "…"
+    val v = text(label(get()) + "  ▾", 14f, Pal.GREEN, bold = true).apply {
         background = roundBg(Pal.GREEN_DARK, 14f, null)
-        setPadding(dp(12), dp(6), dp(12), dp(6))
-        maxWidth = dp(220)
+        setPadding(dp(12), dp(7), dp(10), dp(7))
+        gravity = Gravity.CENTER
+        setSingleLine()
+        ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
     }
-    row.addView(v, lp(WRAP, WRAP))
+    row.addView(v, lp(dp(148), WRAP).apply { leftMargin = dp(8) })
     val open = View.OnClickListener {
         val menu = android.widget.PopupMenu(this, v)
         for ((i, o) in options.withIndex()) {
