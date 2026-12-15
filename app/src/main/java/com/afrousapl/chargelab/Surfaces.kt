@@ -328,7 +328,47 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
 /** What the status-bar text shows and how it looks – shared by the real text and the preview. */
 object StatusStyle {
     val POSITIONS = listOf("Left – after the clock", "Centre – right of camera", "Centre – left of camera", "Right – before icons")
-    val COLOURS = listOf("White", "Status (green / amber)", "Green", "Amber", "Black")
+    val COLOURS = listOf("White", "Status (green / amber)", "Green", "Amber", "Black", "Auto – black on light bars (root)")
+    val BACKGROUNDS = listOf("None (transparent)", "Colour pill – black text", "Dark pill", "Light pill – dark text")
+
+    /** true = the app on screen has a light status bar (dark icons); null = unknown. Root only. */
+    @Volatile var lightBar: Boolean? = null
+    @Volatile var probeInfo = "Auto colour not checked yet"
+
+    /**
+     * Asks Android (root) whether the status bar currently has dark icons, i.e. a light background.
+     * Reads the window manager's last status-bar appearance; returns null if this phone doesn't report it.
+     */
+    fun probe(): Boolean? {
+        val out = Root.exec("dumpsys window policy 2>/dev/null | grep -m4 -iE 'LastAppearance|AppearanceRegion|LastStatusBarAppearance'")
+            ?: return null
+        val txt = out.joinToString(" ")
+        if (txt.isBlank()) {
+            probeInfo = "This phone doesn't report the status bar colour – use a background pill instead"
+            return null
+        }
+        val region = Regex("AppearanceRegion\\{([^}]*)").find(txt)?.groupValues?.get(1)
+        val light = if (region != null) region.contains("LIGHT_STATUS_BARS") else {
+            val hex = Regex("LastAppearance=(0x)?([0-9a-fA-F]+)").find(txt)?.groupValues?.get(2)
+            if (hex != null) (hex.toLong(16) and 0x8L) != 0L else txt.contains("LIGHT_STATUS_BARS")
+        }
+        probeInfo = "Auto colour: " + (if (light) "light status bar detected → black text" else "dark status bar detected → status colour")
+        return light
+    }
+
+    /** Pill behind the text (null = transparent). Inset vertically so it sits inside the bar. */
+    fun background(ctx: Context, prefs: Prefs, s: Sample?, barH: Int, textH: Int): android.graphics.drawable.Drawable? {
+        val d = ctx.resources.displayMetrics.density
+        val col = when (prefs.sbBg) {
+            1 -> if (s != null && s.plugged > 0) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt()
+            2 -> 0xD9000000.toInt()
+            3 -> 0xF2FFFFFF.toInt()
+            else -> return null
+        }
+        val g = GradientDrawable().apply { setColor(col); cornerRadius = 100f * d }
+        val inset = ((barH - textH - 4 * d) / 2).toInt().coerceAtLeast(0)
+        return android.graphics.drawable.InsetDrawable(g, 0, inset, 0, inset)
+    }
 
     fun text(prefs: Prefs, s: Sample?, w: Double): String {
         if (s == null) return "— W"
@@ -346,7 +386,15 @@ object StatusStyle {
         return parts.joinToString(if (prefs.sbCompact) " " else " · ")
     }
 
-    fun colour(prefs: Prefs, s: Sample?): Int = when (prefs.sbColour) {
+    fun colour(prefs: Prefs, s: Sample?): Int = when {
+        prefs.sbBg == 1 -> 0xFF111111.toInt()
+        prefs.sbBg == 3 -> 0xFF111111.toInt()
+        prefs.sbColour == 5 -> if (lightBar == true) 0xFF111111.toInt()
+            else if (s != null && s.plugged > 0) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt()
+        else -> baseColour(prefs, s)
+    }
+
+    private fun baseColour(prefs: Prefs, s: Sample?): Int = when (prefs.sbColour) {
         1 -> if (s != null && s.plugged > 0) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt()
         2 -> 0xFF3DDC97.toInt()
         3 -> 0xFFFFB547.toInt()
@@ -384,6 +432,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
     private var tv: TextView? = null
     private var lp: WindowManager.LayoutParams? = null
     private var builtVersion = -1
+    private var bgKey = ""
     /** false while an app hides the status bar (full-screen video, games) */
     @Volatile private var barVisible = true
 
@@ -442,6 +491,15 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
             t.post { reposition() }
         }
         t.setTextColor(StatusStyle.colour(prefs, s))
+        val key = "${prefs.sbBg}:${s?.plugged?.let { it > 0 }}"
+        if (key != bgKey) {
+            bgKey = key
+            val fm = t.paint.fontMetrics
+            t.background = StatusStyle.background(ctx, prefs, s, statusBarHeight(), (fm.descent - fm.ascent).toInt())
+            val padH = if (prefs.sbBg > 0) (7 * ctx.resources.displayMetrics.density).toInt() else (2 * ctx.resources.displayMetrics.density).toInt()
+            t.setPadding(padH, 0, padH, 0)
+            t.post { reposition() }
+        }
     }
 
     private fun show() {
@@ -517,7 +575,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
 
     fun hide() {
         tv?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        tv = null; lp = null
+        tv = null; lp = null; bgKey = ""
     }
 }
 

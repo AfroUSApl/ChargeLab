@@ -97,6 +97,20 @@ class MonitorService : Service() {
         }
     }
 
+    /** Auto status-bar colour (root): check every 2 s whether the bar is light or dark. */
+    private val barProbe = object : Runnable {
+        override fun run() {
+            if (prefs.sbOn && prefs.sbColour == 5 && prefs.sbBg == 0 && Root.available == true) {
+                val r = try { StatusStyle.probe() } catch (_: Exception) { null }
+                if (r != StatusStyle.lightBar) {
+                    StatusStyle.lightBar = r
+                    main.post { statusText?.update(Monitor.last, Monitor.smoothW) }
+                }
+            }
+            bg?.postDelayed(this, 2000)
+        }
+    }
+
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             val now = System.currentTimeMillis()
@@ -139,6 +153,7 @@ class MonitorService : Service() {
         thread = t
         bg = Handler(t.looper)
         bg?.post(tick)
+        bg?.postDelayed(barProbe, 1500)
         // after the first reading (root known): make sure charging isn't left paused, learn from history
         bg?.post { if (prefs.limitOn || prefs.nightOn) ChargeControl.release() }
         learnFromHistory()

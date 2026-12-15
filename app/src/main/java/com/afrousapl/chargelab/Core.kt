@@ -295,6 +295,13 @@ class Prefs(ctx: Context) {
     var sbHideLandscape: Boolean
         get() = b("sbHideLand", false)
         set(v) = setB("sbHideLand", v)
+    /** 0 none, 1 colour pill, 2 dark pill, 3 light pill */
+    var sbBg: Int
+        get() = i("sbBg", 0)
+        set(v) = setI("sbBg", v)
+    var sbPreviewLight: Boolean
+        get() = b("sbPreviewLight", false)
+        set(v) = setB("sbPreviewLight", v)
     /** camera cutout: 0 auto-detect, 1 centre punch-hole, 2 no camera */
     var sbCamera: Int
         get() = i("sbCamera", 0)

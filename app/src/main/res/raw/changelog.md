@@ -1,3 +1,8 @@
+## 2.8 (code 16)
+- Status bar text background: colour pill (black text), dark pill or light pill – readable on any status bar
+- Auto colour (root): black text on light status bars, green/amber on dark ones – checked every 2 seconds
+- Preview can show a light status bar to compare both looks
+
 ## 2.7 (code 15)
 - Update screen shows the new version, its size and what's new before you download
 - Live progress bar while downloading, with Cancel – also in a notification for automatic updates

@@ -194,7 +194,7 @@ class MainActivity : Activity() {
         }
         backCb = null
         previewBox = null; previewViews = null
-        sbCamDot = null
+        sbCamDot = null; sbClockTv = null; sbIconsPrevTv = null
         sbPreview = null; sbPreviewText = null; sbStatusTv = null; sbOffsetTv = null; sbIconsTv = null
         overlayStatusTv = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
@@ -1486,6 +1486,8 @@ class MainActivity : Activity() {
     }
 
     private var sbCamDot: View? = null
+    private var sbClockTv: TextView? = null
+    private var sbIconsPrevTv: TextView? = null
 
     private fun sbChanged() {
         prefs.ovStyleVersion = prefs.ovStyleVersion + 1
@@ -1501,14 +1503,27 @@ class MainActivity : Activity() {
         t.text = StatusStyle.text(prefs, s, w)
         t.textSize = prefs.sbFontSize.toFloat()
         t.typeface = Typeface.create(if (prefs.sbBold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        val light = prefs.sbPreviewLight
+        box.background = roundBg(if (light) 0xFFF1F1F3.toInt() else 0xFF0B0B0E.toInt(), 10f, null)
+        sbClockTv?.setTextColor(if (light) 0xFF111111.toInt() else 0xFFFFFFFF.toInt())
+        sbIconsPrevTv?.setTextColor(if (light) 0xFF111111.toInt() else 0xFFFFFFFF.toInt())
+        val saved = StatusStyle.lightBar
+        StatusStyle.lightBar = light          // preview pretends the bar is light/dark
         t.setTextColor(StatusStyle.colour(prefs, s))
+        StatusStyle.lightBar = saved
+        val fm = t.paint.fontMetrics
+        t.background = StatusStyle.background(this, prefs, s, dp(34), (fm.descent - fm.ascent).toInt())
+        val padH = if (prefs.sbBg > 0) dp(7) else dp(2)
+        t.setPadding(padH, 0, padH, 0)
         if (prefs.sbShadow) t.setShadowLayer(dp(2).toFloat(), 0f, 1f, 0xB0000000.toInt()) else t.setShadowLayer(0f, 0f, 0f, 0)
-        sbStatusTv?.text = "Status: " + (if (Monitor.running) StatusText.status else "monitor not running")
+        sbStatusTv?.text = "Status: " + (if (Monitor.running) StatusText.status else "monitor not running") +
+            (if (prefs.sbColour == 5 && prefs.sbBg == 0) "\n" + (if (Root.available == true) StatusStyle.probeInfo
+            else "Auto colour needs root – without it, choose a background pill") else "")
         sbOffsetTv?.text = (if (prefs.sbOffset > 0) "+" else "") + "${prefs.sbOffset} dp"
         sbIconsTv?.text = "${prefs.sbRightIcons} dp"
         box.post {
             val bw = box.width
-            val tw = t.paint.measureText(t.text.toString()).toInt() + dp(4)
+            val tw = t.paint.measureText(t.text.toString()).toInt() + (if (prefs.sbBg > 0) dp(14) else dp(4))
             val off = dp(prefs.sbOffset)
             val cam = when (prefs.sbCamera) {
                 2 -> null
@@ -1548,9 +1563,9 @@ class MainActivity : Activity() {
         val bar = FrameLayout(this).apply {
             background = roundBg(0xFF0B0B0E.toInt(), 10f, null)
         }
-        bar.addView(text("23:59", 13f, 0xFFFFFFFF.toInt(), bold = true).apply {
-            gravity = Gravity.CENTER_VERTICAL
-        }, FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = dp(16) })
+        val clock = text("23:59", 13f, 0xFFFFFFFF.toInt(), bold = true).apply { gravity = Gravity.CENTER_VERTICAL }
+        sbClockTv = clock
+        bar.addView(clock, FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = dp(16) })
         val dot = View(this).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0xFF000000.toInt()); setStroke(dp(1), 0xFF2A2A30.toInt())
@@ -1558,13 +1573,17 @@ class MainActivity : Activity() {
         }
         bar.addView(dot, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
         sbCamDot = dot
-        bar.addView(text("▴ ▮▮▮ ▭", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL },
-            FrameLayout.LayoutParams(WRAP, MATCH, Gravity.END).apply { rightMargin = dp(14) })
+        val icons = text("▴ ▮▮▮ ▭", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL }
+        sbIconsPrevTv = icons
+        bar.addView(icons, FrameLayout.LayoutParams(WRAP, MATCH, Gravity.END).apply { rightMargin = dp(14) })
         sbPreviewText = text("", 12f, 0xFFFFFFFF.toInt()).apply { gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false }
         bar.addView(sbPreviewText, FrameLayout.LayoutParams(WRAP, MATCH))
         sbPreview = bar
         pc.addView(bar, lp(MATCH, dp(34)))
-        sbStatusTv = text("", 11.5f, Pal.DIM).apply { setPadding(0, dp(8), 0, 0) }
+        switchRow(pc, "Preview on a light status bar", "e.g. white apps like Settings", prefs.sbPreviewLight) {
+            prefs.sbPreviewLight = it; refreshSbPreview()
+        }
+        sbStatusTv = text("", 11.5f, Pal.DIM).apply { setPadding(0, dp(4), 0, 0) }
         pc.addView(sbStatusTv)
         pc.addView(text("Icon widths differ between phones – use Fine-tune to line it up on your real status bar.", 11.5f, Pal.DIM))
         col.addView(pc)
@@ -1613,8 +1632,10 @@ class MainActivity : Activity() {
         val look = card()
         cardTitle(look, "Text")
         cycleRow(look, "Font size", null, (8..18).toList(), { prefs.sbFontSize }, { "$it sp" }) { prefs.sbFontSize = it; sbChanged() }
-        cycleRow(look, "Colour", "Use Black if your status bar icons are dark", listOf(0, 1, 2, 3, 4), { prefs.sbColour },
-            { StatusStyle.COLOURS[it] }) { prefs.sbColour = it; sbChanged() }
+        cycleRow(look, "Background", "A pill keeps the text readable on any colour", listOf(0, 1, 2, 3), { prefs.sbBg },
+            { StatusStyle.BACKGROUNDS[it] }) { prefs.sbBg = it; sbChanged() }
+        cycleRow(look, "Colour", "Auto switches to black on light status bars (root). Ignored by the colour and light pills.",
+            listOf(0, 1, 2, 3, 4, 5), { prefs.sbColour }, { StatusStyle.COLOURS[it] }) { prefs.sbColour = it; sbChanged() }
         switchRow(look, "Bold", null, prefs.sbBold) { prefs.sbBold = it; sbChanged() }
         switchRow(look, "Shadow", "Readable on light backgrounds", prefs.sbShadow) { prefs.sbShadow = it; sbChanged() }
         switchRow(look, "Compact", "Spaces instead of ' · '", prefs.sbCompact) { prefs.sbCompact = it; sbChanged() }

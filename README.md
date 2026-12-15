@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.7 |
+| **Version** | 2.8 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,15 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.7: friendlier updates
+## 🆕 What's new in 2.8
+- **Background for status bar text:**
+  - **colour pill** (green while charging, amber on battery, black text)
+  - **dark pill**
+  - **light pill** (dark text)
+- **Auto colour (root):** ChargeLab checks every 2 seconds whether the app on screen has a light or dark status bar, and switches the text between **black** and **green/amber**.
+- **Light status bar preview,** to compare how it looks in white apps.
+
+## What's new in 2.7: friendlier updates
 - **Update available screen:** the new version, its download size and **what's new**, before you download.
 - **Progress bar while downloading:** MB downloaded and %, with **Cancel**, then "Checking file… ✓" and "Installing…". Automatic background updates show the same progress in a notification, and the overlay badge shows **⬆ 52%**.
 - **Rooted phones reopen ChargeLab by themselves** after a silent update.
