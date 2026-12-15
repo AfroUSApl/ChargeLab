@@ -1,3 +1,7 @@
+## 2.8.1 (code 17)
+- Fix: status bar text could disappear for good after a full-screen app (video, game, camera) – it now always comes back when the status bar does
+- Extra safety check that restores the text if Android misses an update
+
 ## 2.8 (code 16)
 - Status bar text background: colour pill (black text), dark pill or light pill – readable on any status bar
 - Auto colour (root): black text on light status bars, green/amber on dark ones – checked every 2 seconds

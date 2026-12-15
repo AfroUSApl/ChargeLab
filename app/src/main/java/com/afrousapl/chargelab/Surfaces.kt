@@ -435,6 +435,8 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
     private var bgKey = ""
     /** false while an app hides the status bar (full-screen video, games) */
     @Volatile private var barVisible = true
+    /** when the status bar was last reported hidden (watchdog against missed updates) */
+    private var hiddenSince = 0L
 
     companion object {
         @Volatile var status = "Off"
@@ -466,6 +468,18 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
 
     fun update(s: Sample?, w: Double) {
         val landscape = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // re-read the current insets every time, in case an update was missed
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            tv?.rootWindowInsets?.let { barVisible = it.isVisible(android.view.WindowInsets.Type.statusBars()) }
+        }
+        val now = System.currentTimeMillis()
+        if (barVisible) hiddenSince = 0L else if (hiddenSince == 0L) hiddenSince = now
+        // watchdog: hidden "full screen" for over 10 minutes → rebuild the window to get fresh insets
+        if (!barVisible && now - hiddenSince > 10 * 60_000L) {
+            hide()
+            barVisible = true
+            hiddenSince = 0L
+        }
         val reason = when {
             !prefs.sbOn -> "Off"
             !Settings.canDrawOverlays(ctx) -> "Waiting for 'Appear on top' permission"
@@ -477,14 +491,16 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
         }
         if (reason != null) {
             status = reason
-            // keep the window while hidden only by full screen, so we notice when the bar comes back
-            if (reason.startsWith("Hidden – an app")) tv?.visibility = android.view.View.INVISIBLE else hide()
+            // full screen: keep the window VISIBLE but fully transparent, so Android keeps sending
+            // status-bar updates and the text comes back when the bar does (INVISIBLE stopped them)
+            if (reason.startsWith("Hidden – an app")) tv?.alpha = 0f else hide()
             return
         }
         if (tv != null && builtVersion != prefs.ovStyleVersion) hide()
         if (tv == null) show()
         val t = tv ?: return
         t.visibility = android.view.View.VISIBLE
+        t.alpha = 1f
         val txt = StatusStyle.text(prefs, s, w)
         if (t.text.toString() != txt) {
             t.text = txt
@@ -576,6 +592,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
     fun hide() {
         tv?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         tv = null; lp = null; bgKey = ""
+        barVisible = true; hiddenSince = 0L
     }
 }
 
