@@ -55,6 +55,8 @@ class MonitorService : Service() {
     private var lastPlugged = -1
     private var overlay: Overlay? = null
     private var statusText: StatusText? = null
+    private var airpods: AirPodsScanner? = null
+    private var apAlerted = false
     private var pm: PowerManager? = null
 
     private val tick = object : Runnable {
@@ -138,6 +140,15 @@ class MonitorService : Service() {
         pm = getSystemService(PowerManager::class.java)
         overlay = Overlay(this, prefs)
         statusText = StatusText(this, prefs)
+        airpods = AirPodsScanner(this)
+        var apSig = ""
+        AirPods.onUpdate = {
+            val sig = "${AirPods.left}/${AirPods.right}/${AirPods.case}/${AirPods.chargingL}${AirPods.chargingR}${AirPods.chargingCase}"
+            if (sig != apSig) {
+                apSig = sig
+                main.post { statusText?.update(Monitor.last, Monitor.smoothW); Monitor.changed() }
+            }
+        }
         // 0x40000000 = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE (Android 14+)
         if (android.os.Build.VERSION.SDK_INT >= 34) startForeground(ID_FG, buildIdle(null), 0x40000000)
         else startForeground(ID_FG, buildIdle(null))
@@ -180,6 +191,7 @@ class MonitorService : Service() {
         Thread { try { ChargeControl.release() } catch (_: Exception) {} }.start()
         overlay?.hide()
         statusText?.hide()
+        airpods?.stop()
         StatusText.status = "Monitor service not running"
         Overlay.status = "Monitor service not running"
         Drain.save(this)
@@ -235,6 +247,9 @@ class MonitorService : Service() {
             Drain.add(this, s, pm?.isInteractive ?: true)
         }
         hourly(s.t)
+        airpods?.update(prefs.apOn)
+        Monitor.airpodsState = airpods?.state ?: ""
+        checkAirPods()
         overlay?.update(s, Monitor.smoothW)
         statusText?.update(s, Monitor.smoothW)
         ChargeWidget.push(this, s, Monitor.smoothW, s.plugged != lastPlugged)
@@ -275,6 +290,20 @@ class MonitorService : Service() {
             alert(6, "${ses.name} is charging slowly",
                 "${fmt(avg, 1)} W now vs ${fmt(typ, 1)} W usual at this level. Try another cable, clean the port, or check the charger.")
         }
+    }
+
+    /** One alert when an AirPod drops to the chosen level; re-armed once it's charged again. */
+    private fun checkAirPods() {
+        if (!prefs.apOn || !prefs.apAlert || !AirPods.fresh) return
+        val levels = listOf(AirPods.left to AirPods.chargingL, AirPods.right to AirPods.chargingR)
+            .filter { it.first >= 0 && !it.second }.map { it.first }
+        val low = levels.minOrNull() ?: return
+        if (!apAlerted && low <= prefs.apAlertPct) {
+            apAlerted = true
+            alert(8, "${AirPods.model} battery low",
+                "Left ${AirPods.pct(AirPods.left)} · Right ${AirPods.pct(AirPods.right)}" +
+                    (if (AirPods.case >= 0) " · Case ${AirPods.pct(AirPods.case)}" else ""))
+        } else if (apAlerted && low > prefs.apAlertPct + 10) apAlerted = false
     }
 
     /** Hourly jobs: weekly report on Sunday evening. */
@@ -355,6 +384,7 @@ class MonitorService : Service() {
         val parts = ArrayList<String>()
         if (s.full) parts.add("Full") else if (s.ttfSec > 0) parts.add("Full in ${fmtMin(s.ttfSec)}")
         ChargeControl.plan?.let { parts.add(0, it.phase) }
+        if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         parts.add("${fmt(s.battTemp, 1)} °C")
         if (ses != null) parts.add(fmtDur(ses.durationMs))
         val small = if (prefs.sbIcon) Icon.createWithBitmap(StatusStyle.iconBitmap(this, w))
@@ -373,7 +403,9 @@ class MonitorService : Service() {
     }
 
     private fun buildIdle(s: Sample?): Notification {
-        val text = if (s == null) "Starting…" else "${s.pct}% · ${fmt(s.battTemp, 1)} °C · auto-starts on plug-in"
+        val ap = if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase) else ""
+        val text = if (s == null) "Starting…" else "${s.pct}% · ${fmt(s.battTemp, 1)} °C" +
+            (if (ap.isNotEmpty()) " · $ap" else " · auto-starts on plug-in")
         return Notification.Builder(this, CH_IDLE)
             .setSmallIcon(R.drawable.ic_bolt)
             .setContentTitle("ChargeLab · waiting for charger")

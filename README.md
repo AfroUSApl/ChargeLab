@@ -34,19 +34,18 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 2.9 |
+| **Version** | 3.0 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
 | **Requires** | Android 10 – 16 (targets Android 16) · root (Magisk) optional |
-| **Permissions** | Notifications, run at boot, foreground service, ignore battery optimisation, display over other apps (optional, for the overlay) |
+| **Permissions** | Notifications, run at boot, foreground service, ignore battery optimisation; optional: display over other apps (overlay / status bar text), nearby devices (AirPods), accessibility (smart placement) |
 | **Internet** | Only to check the update address **you** set (Settings → App updates). Nothing is collected or sent. |
 
 ---
 
-## 🆕 Latest version: 2.9
-- **Centre position** for status bar text on devices without a centre camera.
-- **Smart placement:** status bar text stays clear of the clock and icons (optional Accessibility service that reads only the status bar layout).
+## 🆕 Latest version: 3.0
+- **🎧 AirPods & Beats battery:** left, right and case %, with charging status, read straight from the AirPods' own Bluetooth broadcast. It's shown on the Live tab and optionally in the status bar text, overlay and notification, with a low-battery alert. No root needed.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

@@ -55,6 +55,12 @@ class MainActivity : Activity() {
     private lateinit var modeChip: TextView
     private var overlayStatusTv: TextView? = null
     private lateinit var insightTv: TextView
+    private var apCard: LinearLayout? = null
+    private var apTitle: TextView? = null
+    private var apSub: TextView? = null
+    private var apL: TextView? = null
+    private var apR: TextView? = null
+    private var apC: TextView? = null
     private var previewBox: FrameLayout? = null
     private var previewViews: BubbleStyle.Views? = null
     private var sbPreview: FrameLayout? = null
@@ -197,6 +203,7 @@ class MainActivity : Activity() {
         sbCamDot = null; sbClockTv = null; sbIconsPrevTv = null
         sbPreview = null; sbPreviewText = null; sbStatusTv = null; sbOffsetTv = null; sbIconsTv = null
         overlayStatusTv = null
+        apCard = null; apTitle = null; apSub = null; apL = null; apR = null; apC = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
         updateStatusTv = null
         updateUrlTv = null
@@ -435,6 +442,19 @@ class MainActivity : Activity() {
         val (b1, b2, b3) = tileRow("Battery", "Charger", "CPU")
         tBatt = b1; tChg = b2; tCpu = b3
 
+        // 🎧 AirPods
+        val ac = card()
+        val head = hbox()
+        apTitle = text("🎧 AIRPODS", 11f, Pal.DIM).apply { letterSpacing = 0.12f }
+        apSub = text("", 11f, Pal.DIM)
+        head.addView(apTitle, lp(0, WRAP, 1f)); head.addView(apSub)
+        ac.addView(head, lp().apply { bottomMargin = dp(8) })
+        val ar = hbox()
+        apL = stat(ar, "Left", 20f); apR = stat(ar, "Right", 20f); apC = stat(ar, "Case", 20f)
+        ac.addView(ar)
+        apCard = ac
+        left.addView(ac)
+
         // chart
         val cc = card()
         val chips = hbox()
@@ -665,6 +685,8 @@ class MainActivity : Activity() {
         }
         if (hadSession && ses == null) loadHistoryCacheQuiet()
         hadSession = ses != null
+
+        updateAirPods()
 
         // tiles
         tVolt.text = valU(fmt(s.volt), "V")
@@ -1120,6 +1142,32 @@ class MainActivity : Activity() {
         switchRow(al, "Weekly report", "Sunday evening summary notification", prefs.weeklyReport) { prefs.weeklyReport = it }
         cols.add(al)
 
+        // ---- 🎧 AirPods ----
+        val apc = card()
+        cardTitle(apc, "🎧 AirPods / Beats")
+        switchRow(apc, "Show AirPods battery", "Left, right and case from the AirPods' own Bluetooth broadcast. Asks for 'Nearby devices' once – never used for location.", prefs.apOn) {
+            prefs.apOn = it
+            if (it) {
+                requestAirPodsPermission()
+                if (!Monitor.running) MonitorService.start(this)
+            }
+            updateLive()
+        }
+        switchRow(apc, "In the status bar text", "e.g. 🎧80/70", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "In the overlay bubble", null, prefs.apOverlay) { prefs.apOverlay = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "In the notification", null, prefs.apNotif) { prefs.apNotif = it }
+        switchRow(apc, "Include the case", "e.g. 🎧80/70 ⌂45", prefs.apCase) { prefs.apCase = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        divider(apc)
+        switchRow(apc, "Low battery alert", null, prefs.apAlert) { prefs.apAlert = it }
+        cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
+            prefs.apAlertPct = it
+        }
+        apc.addView(text(
+            "AirPods report battery in 10% steps. The case reports its level only while open (or just after closing) – otherwise the last known value is shown.",
+            11.5f, Pal.DIM
+        ), lp().apply { topMargin = dp(6) })
+        cols.add(apc)
+
         // ---- charge control (root) ----
         val cc = card()
         cardTitle(cc, "Charge control", if (Root.available == true) "root ✓" else "needs root")
@@ -1359,6 +1407,39 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
+    }
+
+    // ---- 🎧 AirPods ----
+
+    private fun updateAirPods() {
+        val card = apCard ?: return
+        card.visibility = if (prefs.apOn) View.VISIBLE else View.GONE
+        if (!prefs.apOn) return
+        fun v(tv: TextView?, lvl: Int, chg: Boolean) {
+            tv?.text = if (lvl < 0) "—" else valU("$lvl", "%" + if (chg) " ⚡" else "",
+                if (lvl <= 20 && !chg) Pal.AMBER else null)
+        }
+        if (AirPods.lastSeen == 0L) {
+            apTitle?.text = "🎧 AIRPODS"
+            apSub?.text = Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") } ?: "open the case near the phone"
+            v(apL, -1, false); v(apR, -1, false); v(apC, -1, false)
+            return
+        }
+        val ago = (System.currentTimeMillis() - AirPods.lastSeen) / 1000
+        apTitle?.text = "🎧 " + AirPods.model.uppercase()
+        apSub?.text = if (ago < 15) "live" else if (ago < 120) "${ago}s ago" else "${ago / 60} min ago"
+        v(apL, AirPods.left, AirPods.chargingL)
+        v(apR, AirPods.right, AirPods.chargingR)
+        v(apC, AirPods.case, AirPods.chargingCase)
+        if (AirPods.case >= 0 && System.currentTimeMillis() - AirPods.caseSeen > 5 * 60_000L) {
+            ((apC?.parent as? LinearLayout)?.getChildAt(0) as? TextView)?.text = "Case (earlier)"
+        } else ((apC?.parent as? LinearLayout)?.getChildAt(0) as? TextView)?.text = "Case"
+    }
+
+    private fun requestAirPodsPermission() {
+        val perms = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (!AirPods.hasPermission(this)) requestPermissions(perms, 7)
     }
 
     // ---- overlay customisation page ----

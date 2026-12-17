@@ -117,6 +117,7 @@ object BubbleStyle {
         if (prefs.ovPhase) {
             if (ChargeControl.paused) parts.add("⏸") else if (SlowMode.active) parts.add("🌙")
         }
+        if (prefs.apOn && prefs.apOverlay) AirPods.short(prefs.apCase).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         v.sub.text = parts.joinToString(" · ")
         v.sub.visibility = if (parts.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
         val upd = (prefs.ovBadge || updateName?.endsWith("%") == true) && !updateName.isNullOrBlank()
@@ -385,6 +386,7 @@ object StatusStyle {
             val m = (s.ttfSec + 59) / 60
             parts.add(if (m >= 60) "${m / 60}h${String.format(java.util.Locale.US, "%02d", m % 60)}" else "${m}m")
         }
+        if (prefs.apOn && prefs.apStatusBar) AirPods.short(prefs.apCase).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         if (parts.isEmpty()) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
         return parts.joinToString(if (prefs.sbCompact) " " else " · ")
     }

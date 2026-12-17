@@ -295,6 +295,28 @@ class Prefs(ctx: Context) {
     var sbHideLandscape: Boolean
         get() = b("sbHideLand", false)
         set(v) = setB("sbHideLand", v)
+    // ---- AirPods ----
+    var apOn: Boolean
+        get() = b("apOn", false)
+        set(v) = setB("apOn", v)
+    var apStatusBar: Boolean
+        get() = b("apSb", false)
+        set(v) = setB("apSb", v)
+    var apOverlay: Boolean
+        get() = b("apOv", false)
+        set(v) = setB("apOv", v)
+    var apNotif: Boolean
+        get() = b("apNotif", true)
+        set(v) = setB("apNotif", v)
+    var apCase: Boolean
+        get() = b("apCase", false)
+        set(v) = setB("apCase", v)
+    var apAlert: Boolean
+        get() = b("apAlert", true)
+        set(v) = setB("apAlert", v)
+    var apAlertPct: Int
+        get() = i("apAlertPct", 20)
+        set(v) = setI("apAlertPct", v)
     /** use the accessibility service to avoid the clock / icons */
     var sbSmart: Boolean
         get() = b("sbSmart", false)
@@ -438,6 +460,7 @@ object Monitor {
     var last: Sample? = null
     var session: Session? = null
     var smoothW = Double.NaN
+    @Volatile var airpodsState: String = ""
     /** Summary of the last unplugged period, shown after plugging in. */
     var lastDrain: String = ""
     private val listeners = LinkedHashSet<() -> Unit>()

@@ -1,3 +1,10 @@
+## 3.0 (code 20)
+- 🎧 AirPods & Beats battery: left, right and case %, with charging status
+- Read straight from the AirPods' own Bluetooth broadcast (like the iPhone pop-up) – no root, no extra app
+- Live tab card, plus optional status bar text, overlay bubble and notification (e.g. 🎧80/70 ⌂45)
+- Low battery alert for the earbuds
+- Asks for "Nearby devices" once – never used for location
+
 ## 2.9 (code 19)
 - Status bar text: new "Centre" position on phones and tablets without a camera in the middle (Camera = None)
 - Smart placement (optional): an Accessibility service reads only the status bar layout, so the text stays clear of the clock, notification icons and system icons and moves aside as they change
