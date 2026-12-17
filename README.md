@@ -9,7 +9,9 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
   <br><sub>Live tab on a Galaxy Tab A9 (SM-X110) · v2.9 · on battery, with live drain stats and status bar text at the top</sub>
 </p>
 
-## 📸 Screenshots (v2.9, Galaxy Tab A9 – SM-X110, no root)
+## 📸 Screenshots
+
+### Tablet – Galaxy Tab A9 (SM-X110, no root) · v2.9
 
 | Live | History |
 |:---:|:---:|
@@ -19,7 +21,16 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 | <img src="images/tablet-statusbar.jpg" width="380" alt="Status bar text settings"> | <img src="images/tablet-settings.jpg" width="300" alt="Settings"> |
 | Centre position (no camera), dark pill, preview on a light bar, Smart placement | Monitoring, charge control, alerts, cost, overlay, updates, backup |
 
-The status bar text **"0.9W · 24°"** at the top of every screenshot is ChargeLab itself.
+The status bar text **"0.9W · 24°"** at the top of every tablet screenshot is ChargeLab itself.
+
+### Phone – Galaxy Note 20 Ultra (SM-N9860, rooted) · v2.9
+
+| On battery | Charging | History | Night |
+|:---:|:---:|:---:|:---:|
+| <img src="images/phone-battery.jpg" width="200" alt="Live tab on battery"> | <img src="images/phone-charging.jpg" width="200" alt="Live tab while charging"> | <img src="images/phone-history.jpg" width="200" alt="History tab"> | <img src="images/phone-night.jpg" width="200" alt="Night tab"> |
+| Waiting for charger, drain since unplug, screen on / off | Auto-started session, CC phase, overnight slow mode | Every charge with Samsung's charging type (root) | Smart overnight charging: fast → slow → pause 85 % → full by 07:00 |
+
+On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m"** while charging) turns amber on battery and green when charging.
 
 | | |
 |---|---|
