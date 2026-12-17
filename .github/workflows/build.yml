@@ -73,6 +73,16 @@ jobs:
           jq -n --argjson code "$CODE" --arg name "$VER" --arg sha "$SHA" --arg notes "$NOTES" --argjson size "$SIZE" \
             '{versionCode: $code, versionName: $name, apk: "ChargeLab.apk", sha256: $sha, size: $size, notes: $notes}' > update.json
           cat update.json
+          {
+            echo "## What's new in $VER"
+            echo
+            echo "$NOTES"
+            echo
+            echo "**Install:** download \`ChargeLab-v${VER}-build${{ github.run_number }}.apk\` below, or update inside the app: *Settings → App updates → Check for updates now*."
+            echo
+            echo "Grant root in Magisk when asked for full data (optional)."
+          } > release_notes.md
+          cat release_notes.md
 
       - name: Upload to Nextcloud (optional)
         if: env.NC_WEBDAV_URL != ''
@@ -100,6 +110,4 @@ jobs:
             ChargeLab-*.apk
             ChargeLab.apk
             update.json
-          body: |
-            Download the APK below and install it on your phone.
-            Grant root (Magisk) when asked for full data.
+          body_path: release_notes.md
