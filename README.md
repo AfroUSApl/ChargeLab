@@ -215,7 +215,7 @@ Slow mode uses Samsung's kernel switch `hv_disable`, or falls back to One UI's o
 ## 📥 Installation
 
 ### 1. Download
-Go to **[Releases](../../releases/latest)** and download the latest `ChargeLab-v1.1-build….apk` on your phone or tablet.
+Go to **[Releases](../../releases/latest)** and download the latest APK on your phone or tablet.
 
 ### 2. Install
 1. Open the downloaded APK.
