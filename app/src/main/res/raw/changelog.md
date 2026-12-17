@@ -1,3 +1,8 @@
+## 2.9 (code 19)
+- Status bar text: new "Centre" position on phones and tablets without a camera in the middle (Camera = None)
+- Smart placement (optional): an Accessibility service reads only the status bar layout, so the text stays clear of the clock, notification icons and system icons and moves aside as they change
+- Camera choice now updates the Where list straight away
+
 ## 2.8.2 (code 18)
 - Shorter dropdown choices (Default, White, Green, Amber, Black, Auto · After clock, Before icons…)
 - All dropdown buttons have the same size, so text no longer squeezes on tablets

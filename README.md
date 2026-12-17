@@ -11,7 +11,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 | | |
 |---|---|
-| **Version** | 2.8.2 |
+| **Version** | 2.9 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -21,7 +21,11 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ---
 
-## 🆕 What's new in 2.8
+## 🆕 What's new in 2.9
+- **Centre position** for status bar text on devices without a centre camera (Camera = None).
+- **Smart placement (optional):** an Accessibility service that reads **only the status bar's layout**, meaning where the clock, notification icons and system icons end. The text then sits in the free space and moves aside as icons appear. It reads nothing from other apps, and stores and sends nothing.
+
+## What's new in 2.8
 - **Background for status bar text:**
   - **colour pill** (green while charging, amber on battery, black text)
   - **dark pill**

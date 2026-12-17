@@ -327,7 +327,7 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
 
 /** What the status-bar text shows and how it looks – shared by the real text and the preview. */
 object StatusStyle {
-    val POSITIONS = listOf("After clock", "Right of camera", "Left of camera", "Before icons")
+    val POSITIONS = listOf("After clock", "Right of camera", "Left of camera", "Before icons", "Centre")
     /** index = stored value; 1 "Default" = green while charging, amber on battery */
     val COLOURS = listOf("White", "Default", "Green", "Amber", "Black", "Auto")
     /** order shown in the dropdown */
@@ -502,6 +502,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
         if (tv != null && builtVersion != prefs.ovStyleVersion) hide()
         if (tv == null) show()
         val t = tv ?: return
+        StatusBarScout.onChange = { reposition() }
         t.visibility = android.view.View.VISIBLE
         t.alpha = 1f
         val txt = StatusStyle.text(prefs, s, w)
@@ -578,11 +579,16 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
         val tw = if (t.width > 0) t.width else t.paint.measureText(t.text.toString()).toInt() + (4 * d).toInt()
         val cut = cutout()
         val off = (prefs.sbOffset * d).toInt()
-        var x = when (prefs.sbPosition) {
-            1 -> if (cut != null) cut.right + (6 * d).toInt() else sw / 2 + (8 * d).toInt()
-            2 -> if (cut != null) cut.left - (6 * d).toInt() - tw else sw / 2 - (8 * d).toInt() - tw
-            3 -> sw - (prefs.sbRightIcons * d).toInt() - tw
-            else -> (66 * d).toInt()   // typical: 16 dp padding + "23:59" clock + small gap
+        val smart = prefs.sbSmart && StatusBarScout.fresh
+        val gap = (6 * d).toInt()
+        // no camera: the camera-side positions fall back to the centre
+        val pos = if (cut == null && (prefs.sbPosition == 1 || prefs.sbPosition == 2)) 4 else prefs.sbPosition
+        var x = when (pos) {
+            1 -> cut!!.right + gap
+            2 -> cut!!.left - gap - tw
+            3 -> if (smart) StatusBarScout.rightStart - gap - tw else sw - (prefs.sbRightIcons * d).toInt() - tw
+            4 -> (sw - tw) / 2
+            else -> if (smart) StatusBarScout.leftEnd + gap else (66 * d).toInt()   // estimate: padding + "23:59"
         }
         x = (x + off).coerceIn(0, (sw - tw).coerceAtLeast(0))
         val h = statusBarHeight()

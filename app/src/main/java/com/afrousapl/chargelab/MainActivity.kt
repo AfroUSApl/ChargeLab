@@ -1486,6 +1486,14 @@ class MainActivity : Activity() {
     }
 
     private var sbCamDot: View? = null
+
+    private fun hasCamera(): Boolean = when (prefs.sbCamera) {
+        2 -> false
+        1 -> true
+        else -> detectedCamera() != null
+    }
+
+    private fun smartActive(): Boolean = StatusBarScout.running
     private var sbClockTv: TextView? = null
     private var sbIconsPrevTv: TextView? = null
 
@@ -1517,6 +1525,8 @@ class MainActivity : Activity() {
         t.setPadding(padH, 0, padH, 0)
         if (prefs.sbShadow) t.setShadowLayer(dp(2).toFloat(), 0f, 1f, 0xB0000000.toInt()) else t.setShadowLayer(0f, 0f, 0f, 0)
         sbStatusTv?.text = "Status: " + (if (Monitor.running) StatusText.status else "monitor not running") +
+            (if (prefs.sbSmart) "\nSmart placement: " + (if (smartActive()) "active ✓ – avoiding the clock and icons"
+            else "turn on 'ChargeLab Smart placement' in Accessibility") else "") +
             (if (prefs.sbColour == 5 && prefs.sbBg == 0) "\n" + (if (Root.available == true) StatusStyle.probeInfo
             else "Auto colour needs root – without it, choose a background pill") else "")
         sbOffsetTv?.text = (if (prefs.sbOffset > 0) "+" else "") + "${prefs.sbOffset} dp"
@@ -1535,9 +1545,11 @@ class MainActivity : Activity() {
             sbCamDot?.let { dot ->
                 dot.layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER_VERTICAL).apply { leftMargin = camC - dp(7) }
             }
-            var x = when (prefs.sbPosition) {
-                1 -> if (cam != null) camC + dp(14) else bw / 2 + dp(8)
-                2 -> if (cam != null) camC - dp(14) - tw else bw / 2 - dp(8) - tw
+            val ppos = if (cam == null && (prefs.sbPosition == 1 || prefs.sbPosition == 2)) 4 else prefs.sbPosition
+            var x = when (ppos) {
+                4 -> (bw - tw) / 2
+                1 -> camC + dp(14)
+                2 -> camC - dp(14) - tw
                 3 -> bw - dp(prefs.sbRightIcons) - tw
                 else -> dp(66)
             }
@@ -1597,12 +1609,35 @@ class MainActivity : Activity() {
             if (on) ensureOverlayPermission()
             sbChanged()
         }
-        cycleRow(pos, "Where", null, listOf(0, 1, 2, 3), { prefs.sbPosition }, { StatusStyle.POSITIONS[it] }) {
+        val cam = hasCamera()
+        if (!cam && (prefs.sbPosition == 1 || prefs.sbPosition == 2)) prefs.sbPosition = 4
+        if (cam && prefs.sbPosition == 4) prefs.sbPosition = 1
+        cycleRow(pos, "Where", if (cam) null else "No camera in the middle – Centre is available",
+            if (cam) listOf(0, 1, 2, 3) else listOf(0, 4, 3), { prefs.sbPosition }, { StatusStyle.POSITIONS[it] }) {
             prefs.sbPosition = it; prefs.sbOffset = 0; sbChanged()
+        }
+        switchRow(pos, "Smart placement", "Keeps the text clear of the clock and icons as they change. Uses an Accessibility service that reads only the status bar layout.", prefs.sbSmart) { on ->
+            prefs.sbSmart = on
+            if (on && !smartActive()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Turn on Smart placement")
+                    .setMessage(
+                        "In the next screen open Installed apps (or Downloaded apps) → ChargeLab Smart placement → turn it on.\n\n" +
+                            "If Android says it's a restricted setting: Settings → Apps → ChargeLab → ⋮ (top right) → Allow restricted settings, then try again.\n\n" +
+                            "It reads only where the clock and status bar icons are – nothing from other apps, nothing is stored or sent."
+                    )
+                    .setPositiveButton("Open Accessibility") { _, _ ->
+                        try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            sbChanged()
         }
         cycleRow(pos, "Camera", "Used by the preview and the 'Centre' positions", listOf(0, 1, 2), { prefs.sbCamera },
             { listOf("Auto", "Centre hole", "None")[it] }) {
             prefs.sbCamera = it; sbChanged()
+            window.decorView.post { rebuildUi() }   // refresh the Where list (Centre only without a camera)
         }.also { v -> v.post { (v.parent as? LinearLayout)?.let { r ->
             val found = if (detectedCamera() != null) "centre camera found" else "no camera cutout found"
             ((r.getChildAt(0) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = "Auto-detect: $found on this screen"

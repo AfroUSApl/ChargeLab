@@ -295,6 +295,10 @@ class Prefs(ctx: Context) {
     var sbHideLandscape: Boolean
         get() = b("sbHideLand", false)
         set(v) = setB("sbHideLand", v)
+    /** use the accessibility service to avoid the clock / icons */
+    var sbSmart: Boolean
+        get() = b("sbSmart", false)
+        set(v) = setB("sbSmart", v)
     /** 0 none, 1 colour pill, 2 dark pill, 3 light pill */
     var sbBg: Int
         get() = i("sbBg", 0)

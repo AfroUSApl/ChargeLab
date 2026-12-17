@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_desc">Live charging power and battery %</string>
+    <string name="a11y_desc">ChargeLab Smart placement reads only the layout of the status bar – where the clock, notification icons and system icons end – so the status bar text can sit in the free space and move aside when icons appear. It does not read other apps, store anything or send anything.</string>
+    <string name="a11y_summary">Keeps ChargeLab\'s status bar text clear of the clock and icons</string>
 </resources>
