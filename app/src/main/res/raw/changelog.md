@@ -1,3 +1,9 @@
+## 3.1 (code 21)
+- 🎧 Other Bluetooth headphones: Soundcore, Galaxy Buds, Sony and most others – one combined %, the same value your phone's Bluetooth settings show
+- Shown in the same Headphones card, status bar text, overlay and notification (e.g. 🎧72%)
+- Low battery alert now covers all headphones
+- Settings → Headphones: choose AirPods & Beats and/or other headphones
+
 ## 3.0 (code 20)
 - 🎧 AirPods & Beats battery: left, right and case %, with charging status
 - Read straight from the AirPods' own Bluetooth broadcast (like the iPhone pop-up) – no root, no extra app

@@ -192,6 +192,7 @@ class MonitorService : Service() {
         overlay?.hide()
         statusText?.hide()
         airpods?.stop()
+        Headsets.stop(this)
         StatusText.status = "Monitor service not running"
         Overlay.status = "Monitor service not running"
         Drain.save(this)
@@ -247,7 +248,13 @@ class MonitorService : Service() {
             Drain.add(this, s, pm?.isInteractive ?: true)
         }
         hourly(s.t)
-        airpods?.update(prefs.apOn)
+        airpods?.update(prefs.apOn && prefs.apApple)
+        if (prefs.apOn && prefs.apOther) {
+            if (Headsets.refresh(this)) {
+                statusText?.update(Monitor.last, Monitor.smoothW)
+                Monitor.changed()
+            }
+        } else if (Headsets.devices.isNotEmpty()) Headsets.stop(this)
         Monitor.airpodsState = airpods?.state ?: ""
         checkAirPods()
         overlay?.update(s, Monitor.smoothW)
@@ -294,15 +301,27 @@ class MonitorService : Service() {
 
     /** One alert when an AirPod drops to the chosen level; re-armed once it's charged again. */
     private fun checkAirPods() {
-        if (!prefs.apOn || !prefs.apAlert || !AirPods.fresh) return
-        val levels = listOf(AirPods.left to AirPods.chargingL, AirPods.right to AirPods.chargingR)
-            .filter { it.first >= 0 && !it.second }.map { it.first }
-        val low = levels.minOrNull() ?: return
+        if (!prefs.apOn || !prefs.apAlert) return
+        var low = Int.MAX_VALUE
+        var title = ""
+        var text = ""
+        if (AirPods.fresh) {
+            val levels = listOf(AirPods.left to AirPods.chargingL, AirPods.right to AirPods.chargingR)
+                .filter { it.first >= 0 && !it.second }.map { it.first }
+            levels.minOrNull()?.let {
+                low = it
+                title = "${AirPods.model} battery low"
+                text = "Left ${AirPods.pct(AirPods.left)} · Right ${AirPods.pct(AirPods.right)}" +
+                    (if (AirPods.case >= 0) " · Case ${AirPods.pct(AirPods.case)}" else "")
+            }
+        }
+        Headsets.others().minByOrNull { it.level }?.let {
+            if (it.level < low) { low = it.level; title = "${it.name} battery low"; text = "${it.level}% left" }
+        }
+        if (low == Int.MAX_VALUE) return
         if (!apAlerted && low <= prefs.apAlertPct) {
             apAlerted = true
-            alert(8, "${AirPods.model} battery low",
-                "Left ${AirPods.pct(AirPods.left)} · Right ${AirPods.pct(AirPods.right)}" +
-                    (if (AirPods.case >= 0) " · Case ${AirPods.pct(AirPods.case)}" else ""))
+            alert(8, title, text)
         } else if (apAlerted && low > prefs.apAlertPct + 10) apAlerted = false
     }
 

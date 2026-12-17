@@ -61,6 +61,8 @@ class MainActivity : Activity() {
     private var apL: TextView? = null
     private var apR: TextView? = null
     private var apC: TextView? = null
+    private var apRow: LinearLayout? = null
+    private var apOthers: LinearLayout? = null
     private var previewBox: FrameLayout? = null
     private var previewViews: BubbleStyle.Views? = null
     private var sbPreview: FrameLayout? = null
@@ -203,7 +205,7 @@ class MainActivity : Activity() {
         sbCamDot = null; sbClockTv = null; sbIconsPrevTv = null
         sbPreview = null; sbPreviewText = null; sbStatusTv = null; sbOffsetTv = null; sbIconsTv = null
         overlayStatusTv = null
-        apCard = null; apTitle = null; apSub = null; apL = null; apR = null; apC = null
+        apCard = null; apTitle = null; apSub = null; apL = null; apR = null; apC = null; apRow = null; apOthers = null
         nightPhaseTv = null; nightTimesTv = null; nightMethodTv = null; planBar = null
         updateStatusTv = null
         updateUrlTv = null
@@ -452,6 +454,9 @@ class MainActivity : Activity() {
         val ar = hbox()
         apL = stat(ar, "Left", 20f); apR = stat(ar, "Right", 20f); apC = stat(ar, "Case", 20f)
         ac.addView(ar)
+        apRow = ar
+        apOthers = vbox()
+        ac.addView(apOthers)
         apCard = ac
         left.addView(ac)
 
@@ -1144,8 +1149,8 @@ class MainActivity : Activity() {
 
         // ---- 🎧 AirPods ----
         val apc = card()
-        cardTitle(apc, "🎧 AirPods / Beats")
-        switchRow(apc, "Show AirPods battery", "Left, right and case from the AirPods' own Bluetooth broadcast. Asks for 'Nearby devices' once – never used for location.", prefs.apOn) {
+        cardTitle(apc, "🎧 Headphones")
+        switchRow(apc, "Show headphone battery", "Asks for 'Nearby devices' once – never used for location.", prefs.apOn) {
             prefs.apOn = it
             if (it) {
                 requestAirPodsPermission()
@@ -1153,7 +1158,14 @@ class MainActivity : Activity() {
             }
             updateLive()
         }
-        switchRow(apc, "In the status bar text", "e.g. 🎧80/70", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "AirPods & Beats", "Left, right and case, from their own Bluetooth broadcast", prefs.apApple) { prefs.apApple = it; updateLive() }
+        switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
+            prefs.apOther = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        divider(apc)
+        switchRow(apc, "In the status bar text", "e.g. 🎧80/70 or 🎧72%", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         switchRow(apc, "In the overlay bubble", null, prefs.apOverlay) { prefs.apOverlay = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         switchRow(apc, "In the notification", null, prefs.apNotif) { prefs.apNotif = it }
         switchRow(apc, "Include the case", "e.g. 🎧80/70 ⌂45", prefs.apCase) { prefs.apCase = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
@@ -1163,7 +1175,7 @@ class MainActivity : Activity() {
             prefs.apAlertPct = it
         }
         apc.addView(text(
-            "AirPods report battery in 10% steps. The case reports its level only while open (or just after closing) – otherwise the last known value is shown.",
+            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
             11.5f, Pal.DIM
         ), lp().apply { topMargin = dp(6) })
         cols.add(apc)
@@ -1419,6 +1431,29 @@ class MainActivity : Activity() {
             tv?.text = if (lvl < 0) "—" else valU("$lvl", "%" + if (chg) " ⚡" else "",
                 if (lvl <= 20 && !chg) Pal.AMBER else null)
         }
+        // other Bluetooth headphones (one % each)
+        val others = if (prefs.apOther) Headsets.others() else emptyList()
+        apOthers?.let { box ->
+            box.removeAllViews()
+            for (d in others) {
+                val r = hbox().apply { setPadding(0, dp(8), 0, 0) }
+                r.addView(text(d.name, 15f, Pal.TEXT), lp(0, WRAP, 1f))
+                r.addView(text(valU("${d.level}", "%", if (d.level <= 20) Pal.AMBER else null), 20f, Pal.TEXT, bold = true))
+                box.addView(r)
+            }
+        }
+        val appleSeen = prefs.apApple && AirPods.lastSeen > 0L
+        apRow?.visibility = if (prefs.apApple && (appleSeen || others.isEmpty())) View.VISIBLE else View.GONE
+        if (!appleSeen && others.isNotEmpty()) {
+            apTitle?.text = "🎧 HEADPHONES"
+            apSub?.text = "connected"
+            return
+        }
+        if (!prefs.apApple) {
+            apTitle?.text = "🎧 HEADPHONES"
+            apSub?.text = if (others.isEmpty()) "none connected" else "connected"
+            return
+        }
         if (AirPods.lastSeen == 0L) {
             apTitle?.text = "🎧 AIRPODS"
             apSub?.text = Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") } ?: "open the case near the phone"
@@ -1437,9 +1472,10 @@ class MainActivity : Activity() {
     }
 
     private fun requestAirPodsPermission() {
-        val perms = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN)
+        val perms = if (Build.VERSION.SDK_INT >= 31)
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (!AirPods.hasPermission(this)) requestPermissions(perms, 7)
+        if (!AirPods.hasPermission(this) || !Headsets.hasPermission(this)) requestPermissions(perms, 7)
     }
 
     // ---- overlay customisation page ----

@@ -34,7 +34,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.0 |
+| **Version** | 3.1 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -44,8 +44,12 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.0
-- **🎧 AirPods & Beats battery:** left, right and case %, with charging status, read straight from the AirPods' own Bluetooth broadcast. It's shown on the Live tab and optionally in the status bar text, overlay and notification, with a low-battery alert. No root needed.
+## 🆕 Latest version: 3.1
+- **🎧 Headphone battery:**
+  - **AirPods & Beats:** left, right and case %, from their own Bluetooth broadcast
+  - **Other Bluetooth headphones** (Soundcore, Galaxy Buds, Sony…): the one combined % they report to the phone
+
+  It's shown on the Live tab, and optionally in the status bar text, overlay and notification, with a low-battery alert. No root needed.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

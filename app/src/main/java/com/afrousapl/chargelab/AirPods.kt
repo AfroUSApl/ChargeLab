@@ -78,9 +78,9 @@ object AirPods {
 
     fun pct(v: Int) = if (v < 0) "—" else "$v%"
 
-    /** Short text for the status bar / overlay / notification, e.g. "🎧 80/70". */
+    /** Short text for the status bar / overlay / notification, e.g. "🎧80/70"; falls back to other headphones. */
     fun short(withCase: Boolean = false): String {
-        if (!fresh) return ""
+        if (!fresh) return Headsets.short()
         val l = if (left < 0) "–" else "$left"
         val r = if (right < 0) "–" else "$right"
         val cs = if (withCase && case >= 0) " ⌂$case" else ""
@@ -154,5 +154,118 @@ class AirPodsScanner(private val ctx: Context) {
         } catch (_: Exception) {
         }
         scanning = false
+    }
+}
+
+/**
+ * Any other Bluetooth headphones (Soundcore, Samsung Buds, Sony…): the single battery level the
+ * headset reports to the phone over the normal Bluetooth connection – the same % shown in the
+ * phone's Bluetooth settings. One value per device (usually the lower bud), no case.
+ */
+object Headsets {
+    class Dev(val address: String, val name: String, val level: Int)
+
+    @Volatile var devices: List<Dev> = emptyList()
+    private var headset: android.bluetooth.BluetoothProfile? = null
+    private var a2dp: android.bluetooth.BluetoothProfile? = null
+    private var started = false
+    private val cache = HashMap<String, Int>()
+    private var receiver: android.content.BroadcastReceiver? = null
+
+    const val ACTION_BATTERY = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+    const val EXTRA_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+
+    fun hasPermission(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 ||
+            ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /** Connect to the headset / audio profiles once (needs BLUETOOTH_CONNECT on Android 12+). */
+    fun start(ctx: Context) {
+        if (started || !hasPermission(ctx)) return
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        val listener = object : android.bluetooth.BluetoothProfile.ServiceListener {
+            override fun onServiceConnected(profile: Int, proxy: android.bluetooth.BluetoothProfile?) {
+                if (profile == android.bluetooth.BluetoothProfile.HEADSET) headset = proxy
+                if (profile == android.bluetooth.BluetoothProfile.A2DP) a2dp = proxy
+            }
+
+            override fun onServiceDisconnected(profile: Int) {
+                if (profile == android.bluetooth.BluetoothProfile.HEADSET) headset = null
+                if (profile == android.bluetooth.BluetoothProfile.A2DP) a2dp = null
+            }
+        }
+        try {
+            adapter.getProfileProxy(ctx, listener, android.bluetooth.BluetoothProfile.HEADSET)
+            adapter.getProfileProxy(ctx, listener, android.bluetooth.BluetoothProfile.A2DP)
+            // battery updates pushed by the Bluetooth stack
+            val r = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context?, i: android.content.Intent?) {
+                    val dev = if (Build.VERSION.SDK_INT >= 33)
+                        i?.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                    else @Suppress("DEPRECATION") i?.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+                    val lvl = i?.getIntExtra(EXTRA_LEVEL, -1) ?: -1
+                    if (dev != null) synchronized(cache) { cache[dev.address] = lvl }
+                }
+            }
+            val f = android.content.IntentFilter(ACTION_BATTERY)
+            if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else ctx.registerReceiver(r, f)
+            receiver = r
+            started = true
+        } catch (_: Exception) {
+        }
+    }
+
+    fun stop(ctx: Context) {
+        try { receiver?.let { ctx.unregisterReceiver(it) } } catch (_: Exception) {}
+        receiver = null
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        try {
+            headset?.let { adapter?.closeProfileProxy(android.bluetooth.BluetoothProfile.HEADSET, it) }
+            a2dp?.let { adapter?.closeProfileProxy(android.bluetooth.BluetoothProfile.A2DP, it) }
+        } catch (_: Exception) {
+        }
+        headset = null; a2dp = null; started = false
+        devices = emptyList()
+    }
+
+    private fun level(d: android.bluetooth.BluetoothDevice): Int {
+        val v = try {
+            d.javaClass.getMethod("getBatteryLevel").invoke(d) as Int
+        } catch (_: Exception) {
+            -1
+        }
+        if (v in 0..100) return v
+        return synchronized(cache) { cache[d.address] } ?: -1
+    }
+
+    /** Re-read connected headphones. Returns true if anything changed. */
+    fun refresh(ctx: Context): Boolean {
+        if (!hasPermission(ctx)) {
+            val changed = devices.isNotEmpty(); devices = emptyList(); return changed
+        }
+        start(ctx)
+        val found = LinkedHashMap<String, android.bluetooth.BluetoothDevice>()
+        try {
+            headset?.connectedDevices?.forEach { found[it.address] = it }
+            a2dp?.connectedDevices?.forEach { found[it.address] = it }
+        } catch (_: SecurityException) {
+        } catch (_: Exception) {
+        }
+        val list = found.values.mapNotNull { d ->
+            val name = try { d.name } catch (_: SecurityException) { null } ?: "Headphones"
+            val lvl = level(d)
+            if (lvl < 0) null else Dev(d.address, name, lvl)
+        }
+        val changed = list.map { it.address + it.level } != devices.map { it.address + it.level }
+        devices = list
+        return changed
+    }
+
+    /** Devices to show (AirPods already shown in detail are left out). */
+    fun others(): List<Dev> = devices.filter { !(AirPods.fresh && it.name.contains("AirPods", ignoreCase = true)) }
+
+    fun short(): String {
+        val d = others().firstOrNull() ?: return ""
+        return "🎧${d.level}%"
     }
 }

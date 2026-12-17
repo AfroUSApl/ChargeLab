@@ -299,6 +299,12 @@ class Prefs(ctx: Context) {
     var apOn: Boolean
         get() = b("apOn", false)
         set(v) = setB("apOn", v)
+    var apApple: Boolean
+        get() = b("apApple", true)
+        set(v) = setB("apApple", v)
+    var apOther: Boolean
+        get() = b("apOther", true)
+        set(v) = setB("apOther", v)
     var apStatusBar: Boolean
         get() = b("apSb", false)
         set(v) = setB("apSb", v)
