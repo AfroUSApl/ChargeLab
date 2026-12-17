@@ -5,9 +5,21 @@
 ChargeLab shows exactly what happens while your phone charges: live watts, amps, voltage, temperatures and the charging phase, plus a time-based graph. It records every charging session automatically and reports your battery's *real* health, not the 100% that many apps show.
 
 <p align="center">
-  <img src="images/chargelab_preview.png" width="320" alt="ChargeLab main screen (design preview)">
-  <br><sub>Main screen – design preview (values are examples)</sub>
+  <img src="images/tablet-live.jpg" width="360" alt="ChargeLab Live tab on a Galaxy Tab A9">
+  <br><sub>Live tab on a Galaxy Tab A9 (SM-X110) · v2.9 · on battery, with live drain stats and status bar text at the top</sub>
 </p>
+
+## 📸 Screenshots (v2.9, Galaxy Tab A9 – SM-X110, no root)
+
+| Live | History |
+|:---:|:---:|
+| <img src="images/tablet-live.jpg" width="380" alt="Live tab"> | <img src="images/tablet-history.jpg" width="380" alt="History tab"> |
+| Discharge power, time left, on-battery stats (screen on / off), graph, health | Monthly cost, weekly report, charger comparison, every charge saved |
+| **Status bar text** | **Settings** |
+| <img src="images/tablet-statusbar.jpg" width="380" alt="Status bar text settings"> | <img src="images/tablet-settings.jpg" width="300" alt="Settings"> |
+| Centre position (no camera), dark pill, preview on a light bar, Smart placement | Monitoring, charge control, alerts, cost, overlay, updates, backup |
+
+The status bar text **"0.9W · 24°"** at the top of every screenshot is ChargeLab itself.
 
 | | |
 |---|---|
