@@ -11,17 +11,20 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 
 ## 📸 Screenshots
 
-### Tablet – Galaxy Tab A9 (SM-X110, no root) · v2.9
+### Tablet – Galaxy Tab A9 (SM-X110, no root) · v3.5.1
 
-| Live | History |
+| Live – charging | Live – on battery |
 |:---:|:---:|
-| <img src="images/tablet-live.jpg" width="380" alt="Live tab"> | <img src="images/tablet-history.jpg" width="380" alt="History tab"> |
-| Discharge power, time left, on-battery stats (screen on / off), graph, health | Monthly cost, weekly report, charger comparison, every charge saved |
-| **Status bar text** | **Settings** |
-| <img src="images/tablet-statusbar.jpg" width="380" alt="Status bar text settings"> | <img src="images/tablet-settings.jpg" width="300" alt="Settings"> |
-| Centre position (no camera), dark pill, preview on a light bar, Smart placement | Monitoring, charge control, alerts, cost, overlay, updates, backup |
+| <img src="images/tablet-live.jpg" width="380" alt="Live tab while charging"> | <img src="images/tablet-battery.jpg" width="380" alt="Live tab on battery"> |
+| Auto-started session, CV phase explained, graph, health, quick settings, headphones | Discharge power, time left, drain since unplug (screen on / off) |
+| **History** | **Health** |
+| <img src="images/tablet-history.jpg" width="380" alt="History tab"> | <img src="images/tablet-health.jpg" width="380" alt="Health tab"> |
+| Monthly cost, weekly report, charger comparison, every charge saved | Real capacity measured from charging, capacity trend, cycles |
+| **Settings** | **Light theme** |
+| <img src="images/tablet-settings.jpg" width="380" alt="Settings menu"> | <img src="images/tablet-live-light.jpg" width="380" alt="Live tab in the light theme"> |
+| Tidy menu: Charging & battery, Display, App – each opens its own page | Same Live tab in the light theme |
 
-The status bar text **"0.9W · 24°"** at the top of every tablet screenshot is ChargeLab itself.
+The status bar text **"1.9W · 22°"** (with a small black & white battery-temperature icon) at the top of every tablet screenshot is ChargeLab itself.
 
 ### Phone – Galaxy Note 20 Ultra (SM-N9860, rooted) · v2.9
 
@@ -34,7 +37,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.5.1 |
+| **Version** | 3.5.2 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -44,7 +47,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.5.1
+## 🆕 Latest version: 3.5.2
 - **Settings menu:** Charging & battery, Display and App groups – every item opens its own page.
 - **Status bar icons:** black & white icons in the text colour (battery with charge level, battery temperature, CPU chip, watts, time to full, headphones) or colour emoji – each one on or off.
 - **🎧 Headphones:** AirPods & Beats left / right / case (or just the lower bud), other Bluetooth headphones as one %.

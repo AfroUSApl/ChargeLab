@@ -1,3 +1,6 @@
+## 3.5.2 (code 37)
+- Fixed: the headphones card title broke into several lines on the tablet ("AIR POD S")
+
 ## 3.5.1 (code 36)
 - ⚙ Display settings: Status bar text, Floating overlay and Widget & quick tile are now separate menu items
 - Back from "Customise overlay" returns to the Floating overlay page
