@@ -73,9 +73,36 @@ object AirPods {
 
     private fun level(n: Int): Int = if (n in 0..10) n * 10 else -1
 
-    /** Parses one packet. Returns true when accepted (and the values were updated). */
-    fun parse(d: ByteArray, signal: Int, now: Long = System.currentTimeMillis()): Boolean {
-        if (d.size < 9 || d[0] != 0x07.toByte()) return false
+    /** Apple packs several messages into one broadcast: return the proximity-pairing one (type 0x07). */
+    fun findProximity(d: ByteArray): ByteArray? {
+        var i = 0
+        while (i + 1 < d.size) {
+            val type = d[i].toInt() and 0xFF
+            val len = d[i + 1].toInt() and 0xFF
+            if (type == 0x07) return d.copyOfRange(i, minOf(d.size, i + 2 + len))
+            if (len == 0) break
+            i += 2 + len
+        }
+        return null
+    }
+
+    /** Message types in one Apple broadcast, e.g. [0x10, 0x07] (for the detection test). */
+    fun types(d: ByteArray): List<Int> {
+        val out = ArrayList<Int>()
+        var i = 0
+        while (i + 1 < d.size && out.size < 6) {
+            out.add(d[i].toInt() and 0xFF)
+            val len = d[i + 1].toInt() and 0xFF
+            if (len == 0) break
+            i += 2 + len
+        }
+        return out
+    }
+
+    /** Parses one Apple broadcast. Returns true when accepted (and the values were updated). */
+    fun parse(raw: ByteArray, signal: Int, now: Long = System.currentTimeMillis()): Boolean {
+        val d = findProximity(raw) ?: return false
+        if (d.size < 9) return false
         fun b(i: Int) = d[i].toInt() and 0xFF
         val modelId = (b(3) shl 8) or b(4)
         val name = MODELS[modelId] ?: return false          // not a known headphone
@@ -180,7 +207,7 @@ class AirPodsScanner(private val ctx: Context) {
                 .build()
             if (filtered) {
                 val filter = ScanFilter.Builder()
-                    .setManufacturerData(76, byteArrayOf(0x07), byteArrayOf(0xFF.toByte()))
+                    .setManufacturerData(76, byteArrayOf())
                     .build()
                 scanner.startScan(listOf(filter), settings, cb)
             } else scanner.startScan(null, settings, cb)
@@ -338,6 +365,7 @@ object HeadphoneTest {
         if (adapter?.isEnabled != true || !AirPods.hasPermission(ctx)) { done(sb.toString()); return }
         val scanner = adapter.bluetoothLeScanner ?: run { sb.append("Bluetooth LE scanner not available"); done(sb.toString()); return }
         var all = 0; var apple = 0; var prox = 0; var best = -999; var bestHex = ""
+        val typeCount = java.util.TreeMap<Int, Int>()
         val addrs = HashSet<String>()
         val cb = object : ScanCallback() {
             override fun onScanResult(t: Int, r: ScanResult?) {
@@ -345,9 +373,11 @@ object HeadphoneTest {
                 all++; addrs.add(r.device.address)
                 val d = r.scanRecord?.getManufacturerSpecificData(76) ?: return
                 apple++
-                if (d.isNotEmpty() && d[0] == 0x07.toByte()) {
+                for (t in AirPods.types(d)) typeCount[t] = (typeCount[t] ?: 0) + 1
+                val p = AirPods.findProximity(d)
+                if (p != null) {
                     prox++
-                    if (r.rssi > best) { best = r.rssi; bestHex = d.take(10).joinToString("") { "%02X".format(it) } }
+                    if (r.rssi > best) { best = r.rssi; bestHex = p.take(10).joinToString("") { "%02X".format(it) } }
                     AirPods.parse(d, r.rssi)
                 }
             }
@@ -364,6 +394,8 @@ object HeadphoneTest {
             sb.append("  Bluetooth LE packets: $all from ${addrs.size} devices\n")
             sb.append("  Apple packets: $apple\n")
             sb.append("  AirPods/Beats packets: $prox\n")
+            if (typeCount.isNotEmpty()) sb.append("  Apple message types: " +
+                typeCount.entries.joinToString(", ") { "%02X×%d".format(it.key, it.value) } + "\n")
             Headsets.refresh(ctx)
             if (AirPods.lastIgnored.isNotEmpty()) sb.append("  Ignored (not your model): ${AirPods.lastIgnored}\n")
             sb.append("  Connected headphones reporting a %: ")

@@ -1,3 +1,7 @@
+## 3.1.3 (code 24)
+- AirPods: the battery message is now found anywhere in Apple's broadcast (it isn't always the first part)
+- Detection test lists the types of Apple signals received, to pin down any remaining problem
+
 ## 3.1.2 (code 23)
 - AirPods: only your own pair is shown – the model is matched to your connected AirPods' name (e.g. "AirPods Pro …"), other people's AirPods nearby are ignored
 - New "My AirPods" choice (Auto or a specific model)
