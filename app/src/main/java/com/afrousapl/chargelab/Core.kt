@@ -301,12 +301,12 @@ class Prefs(ctx: Context) {
         set(v) = setB("apOn", v)
     /** AirPods / Beats via the direct connection (recommended) */
     var apDirect: Boolean
-        get() = b("apDirect", true)
-        set(v) = setB("apDirect", v)
+        get() = b("apDirect2", false)
+        set(v) = setB("apDirect2", v)
     /** AirPods / Beats via Bluetooth broadcast scanning (advanced, needs Location) */
     var apApple: Boolean
-        get() = b("apScan", false)
-        set(v) = setB("apScan", v)
+        get() = b("apScan2", true)
+        set(v) = setB("apScan2", v)
     var apOther: Boolean
         get() = b("apOther", true)
         set(v) = setB("apOther", v)

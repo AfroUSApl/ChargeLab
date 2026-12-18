@@ -1164,18 +1164,10 @@ class MainActivity : Activity() {
             }
             updateLive()
         }
-        switchRow(apc, "AirPods & Beats – direct", "Left, right and case in 1% steps, read over the AirPods' own connection (like MaterialPods). Works while they're connected.", prefs.apDirect) {
-            prefs.apDirect = it
+        switchRow(apc, "AirPods & Beats", "Left, right and case from the AirPods' own Bluetooth broadcast (10% steps, like MaterialPods). Needs Location permission.", prefs.apApple) {
+            prefs.apApple = it
             if (it) requestAirPodsPermission()
             updateLive()
-        }
-        if (AapClient.blocked && Root.available != false) {
-            apc.addView(button("Unlock direct connection with root") {
-                Thread {
-                    val ok = AapClient.unlockWithRoot(this)
-                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLab restarts in a moment" else "Root wasn't granted") }
-                }.start()
-            }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
         }
         switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
             prefs.apOther = it
@@ -1194,16 +1186,32 @@ class MainActivity : Activity() {
         }
         divider(apc)
         apc.addView(text("ADVANCED", 11f, Pal.DIM).apply { letterSpacing = 0.12f; setPadding(0, dp(10), 0, 0) })
-        switchRow(apc, "Broadcast scanning", "Extra method for AirPods that broadcast their battery (10% steps). Needs Location permission. Off unless you need it.", prefs.apApple) {
-            prefs.apApple = it
-            if (it) requestAirPodsPermission()
-            updateLive()
-        }
-        cycleRow(apc, "My AirPods", "For broadcast scanning: Auto matches your connected AirPods; others nearby are ignored",
+        cycleRow(apc, "My AirPods", "Auto matches your connected AirPods; others nearby are ignored",
             AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
             prefs.apModel = it
             AirPods.updateAllowed(it, Headsets.connectedNames)
             updateLive()
+        }
+        apc.addView(button("Allow AirPods updates in the background") {
+            if (!AirPods.hasLocation(this)) { requestAirPodsPermission(); return@button }
+            toast("Permissions → Location → Allow all the time")
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }, lp().apply { topMargin = dp(8) })
+        switchRow(apc, "Direct connection (experimental)", "1% steps over the AirPods' own link. Most phones' Bluetooth refuses it (an Android bug) – works on Pixel with Android 16 QPR3, OnePlus/OPPO with Android 16, or with LibrePods' root fix.", prefs.apDirect) {
+            prefs.apDirect = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        if (AapClient.blocked && Root.available != false) {
+            apc.addView(button("Unlock direct connection with root") {
+                Thread {
+                    val ok = AapClient.unlockWithRoot(this)
+                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLab restarts in a moment" else "Root wasn't granted") }
+                }.start()
+            }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
         }
         apc.addView(button("Test headphone detection (20 s)") {
             toast("Testing for 20 seconds – open the AirPods case next to the phone now")
@@ -1220,7 +1228,7 @@ class MainActivity : Activity() {
             }
         }, lp().apply { topMargin = dp(8) })
         apc.addView(text(
-            "AirPods & Beats: the direct connection reads left, right and case in 1% steps while they're connected to this phone. Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
+            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
             11.5f, Pal.DIM
         ), lp().apply { topMargin = dp(6) })
         cols.add(apc)

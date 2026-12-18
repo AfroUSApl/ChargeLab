@@ -1,3 +1,9 @@
+## 3.3 (code 32)
+- 🎧 AirPods & Beats: broadcast scanning is back as the main method, rebuilt to scan the way MaterialPods does (Apple filter + 4-second batches handled by the Bluetooth chip) – on by default
+- Direct connection moved to Advanced, off by default: most phones' Bluetooth refuses it because of an Android bug
+- "Allow AirPods updates in the background" button is back
+- Detection test runs both scan styles side by side
+
 ## 3.2.5 (code 31)
 - 🎧 Direct connection stops retrying after two failed rounds (tries again when the AirPods reconnect or you run the detection test) – no endless attempts in the background
 - AirPods card status stays on one line; full details are in the detection test

@@ -34,7 +34,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.2.5 |
+| **Version** | 3.3 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -44,10 +44,10 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.2.5
-- **🎧 AirPods & Beats, direct connection (experimental):** left, right and case in **1% steps**, read over the AirPods' own Bluetooth connection, the way an iPhone or MaterialPods does it. It keeps updating while you listen. No root needed (3.2.1); rooted phones also get an unlock button as a backup.
+## 🆕 Latest version: 3.3
+- **🎧 AirPods & Beats:** left, right and case from the AirPods' own broadcast (10% steps), scanned the way MaterialPods does it.
 - **Other Bluetooth headphones** (Soundcore, Galaxy Buds…): one combined %.
-- **Broadcast scanning** is now an advanced option, off by default, so Location permission is only needed if you turn it on.
+- **Direct connection (experimental, Advanced):** 1% steps where the phone's Bluetooth allows it (Pixel on Android 16 QPR3, OnePlus/OPPO on Android 16, or with LibrePods' root fix).
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

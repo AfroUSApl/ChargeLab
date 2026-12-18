@@ -195,6 +195,15 @@ class AirPodsScanner(private val ctx: Context) {
     companion object {
         /** packets received by the background scan (any Apple data) – shown in the card */
         @Volatile var seen = 0
+
+        /** Apple manufacturer data, any content, at least 27 bytes (the AirPods status message's size) */
+        fun appleFilter(): ScanFilter = ScanFilter.Builder().setManufacturerData(76, ByteArray(27), ByteArray(27)).build()
+
+        /** balanced scan, results delivered in 4-second batches (lets the Bluetooth chip do the filtering) */
+        fun batchSettings(): ScanSettings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
+            .setReportDelay(4000L)
+            .build()
     }
 
     private val cb = object : ScanCallback() {
@@ -234,16 +243,9 @@ class AirPodsScanner(private val ctx: Context) {
             val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter == null || !adapter.isEnabled) { state = "Bluetooth is off"; return }
             val scanner = adapter.bluetoothLeScanner ?: run { state = "Bluetooth LE not available"; return }
-            val settings = ScanSettings.Builder()
-                .setScanMode(if (filtered) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED)
-                .setReportDelay(0)
-                .build()
             if (filtered) {
-                val filter = ScanFilter.Builder()
-                    .setManufacturerData(76, byteArrayOf())
-                    .build()
-                scanner.startScan(listOf(filter), settings, cb)
-            } else scanner.startScan(null, settings, cb)
+                scanner.startScan(listOf(appleFilter()), batchSettings(), cb)
+            } else scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), cb)
             scanning = true
             startedAt = System.currentTimeMillis()
             state = if (filtered) "Listening ✓" else "Listening ✓ (unfiltered)"
@@ -456,6 +458,25 @@ object HeadphoneTest {
             }
             override fun onScanFailed(errorCode: Int) { sb.append("Scan failed: error $errorCode\n") }
         }
+        // second scan in the style that works for MaterialPods: Apple filter with a 27-byte mask, batched
+        var fApple = 0; var fProx = 0; var fBatches = 0
+        val fTypes = java.util.TreeMap<Int, Int>()
+        val fcb = object : ScanCallback() {
+            override fun onScanResult(t: Int, r: ScanResult?) {
+                val d = r?.scanRecord?.getManufacturerSpecificData(76) ?: return
+                fApple++
+                for (x in AirPods.types(d)) fTypes[x] = (fTypes[x] ?: 0) + 1
+                if (AirPods.findProximity(d) != null) {
+                    fProx++
+                    if (r.rssi > best) { best = r.rssi; bestHex = AirPods.findProximity(d)!!.take(10).joinToString("") { "%02X".format(it) } }
+                    AirPods.parse(d, r.rssi)
+                }
+            }
+            override fun onBatchScanResults(results: MutableList<ScanResult>?) { fBatches++; results?.forEach { onScanResult(0, it) } }
+        }
+        try {
+            scanner.startScan(listOf(AirPodsScanner.appleFilter()), AirPodsScanner.batchSettings(), fcb)
+        } catch (e: Exception) { sb.append("Filtered scan could not start: ${e.message}\n") }
         try {
             scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
         } catch (e: Exception) {
@@ -463,7 +484,13 @@ object HeadphoneTest {
         }
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
             try { scanner.stopScan(cb) } catch (_: Exception) {}
-            sb.append("20-second scan:\n")
+            try { scanner.flushPendingScanResults(fcb) } catch (_: Exception) {}
+            try { scanner.stopScan(fcb) } catch (_: Exception) {}
+            sb.append("Filtered scan (MaterialPods style): Apple $fApple · AirPods $fProx · batches $fBatches")
+            if (fTypes.isNotEmpty()) sb.append(" · types " + fTypes.entries.joinToString(", ") { "%02X×%d".format(it.key, it.value) })
+            sb.append("\n")
+            prox += fProx
+            sb.append("Open scan, 20 s:\n")
             sb.append("  Bluetooth LE packets: $all from ${addrs.size} devices\n")
             sb.append("  Apple packets: $apple\n")
             sb.append("  AirPods/Beats packets: $prox\n")
