@@ -290,6 +290,10 @@ class Prefs(ctx: Context) {
         get() = b("sbCpu", false)
         set(v) = setB("sbCpu", v)
     // tiny icons in front of each status-bar value
+    /** 0 = colour emoji, 1 = black & white (takes the text colour) */
+    var sbIcoStyle: Int
+        get() = i("sbIcoStyle", 1)
+        set(v) = setI("sbIcoStyle", v)
     var sbIcoWatts: Boolean
         get() = b("sbIcoWatts", false)
         set(v) = setB("sbIcoWatts", v)

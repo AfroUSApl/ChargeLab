@@ -34,7 +34,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.4 |
+| **Version** | 3.5 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -44,10 +44,10 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.4
-- **Status bar icons:** pick which values get a tiny icon – ⚡ watts, 🔋 battery %, 🌡 battery temperature, 🖥 CPU temperature (new), ⏳ time to full, 🎧 headphones.
-- **🎧 Headphones** now have their own settings page.
-- **AirPods & Beats:** left, right and case from the AirPods' broadcast (10% steps), or just the lower bud (🎧70%). Other Bluetooth headphones: one combined %.
+## 🆕 Latest version: 3.5
+- **Settings menu:** Charging & battery, Display and App groups – every item opens its own page.
+- **Status bar icons:** black & white icons in the text colour (battery with charge level, battery temperature, CPU chip, watts, time to full, headphones) or colour emoji – each one on or off.
+- **🎧 Headphones:** AirPods & Beats left / right / case (or just the lower bud), other Bluetooth headphones as one %.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

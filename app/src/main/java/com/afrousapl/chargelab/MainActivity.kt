@@ -219,7 +219,8 @@ class MainActivity : Activity() {
         val rootView = buildRoot()
         setContentView(rootView)
         AppTheme.setupWindow(this, rootView)
-        selectTab(currentTab)
+        val reopen = lastSection?.first?.let { t -> sectionCards[t]?.let { t to it } }
+        if (currentTab == 8 && reopen != null) openSection(reopen.first, reopen.second) else selectTab(if (currentTab == 8) 4 else currentTab)
         updateHealthMini(health)
         applyProtectState()
         updateLive()
@@ -275,6 +276,7 @@ class MainActivity : Activity() {
         pages.add(page(buildOverlayPage()))
         pages.add(page(buildStatusBarPage()))
         pages.add(page(buildHeadphonesPage()))
+        pages.add(page(buildSectionPage()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         main.addView(content, lp(MATCH, 0, 1f))
 
@@ -1111,7 +1113,7 @@ class MainActivity : Activity() {
 
     private fun buildSettings(): View {
         val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
-        val cols = split(col)
+        val cols = Split(vbox(), null)   // cards are built here, then shown on their own pages
 
         val mon = card()
         cardTitle(mon, "Monitoring")
@@ -1154,19 +1156,6 @@ class MainActivity : Activity() {
         switchRow(al, "Weekly report", "Sunday evening summary notification", prefs.weeklyReport) { prefs.weeklyReport = it }
         cols.add(al)
 
-        // ---- 🎧 Headphones (details on their own page) ----
-        val hp = card()
-        cardTitle(hp, "🎧 Headphones")
-        switchRow(hp, "Show headphone battery", "AirPods & Beats: left, right and case. Other headphones: one %.", prefs.apOn) {
-            prefs.apOn = it
-            if (it) {
-                requestAirPodsPermission()
-                if (!Monitor.running) MonitorService.start(this)
-            }
-            updateLive()
-        }
-        hp.addView(button("Headphone settings ›", filled = true) { selectTab(7) }, lp().apply { topMargin = dp(4); bottomMargin = dp(6) })
-        cols.add(hp)
 
         // ---- charge control (root) ----
         val cc = card()
@@ -1388,6 +1377,47 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }, lp().apply { topMargin = dp(8) })
         cols.add(sys)
+
+        fun group(title: String, vararg rows: Triple<String, String, () -> Unit>) {
+            val g = card()
+            cardTitle(g, title)
+            for ((k, r) in rows.withIndex()) {
+                if (k > 0) divider(g)
+                val row = hbox().apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(10), 0, dp(10))
+                    isClickable = true
+                    setOnClickListener { r.third() }
+                }
+                val texts = vbox()
+                texts.addView(text(r.first, 15.5f, Pal.TEXT))
+                texts.addView(text(r.second, 12f, Pal.DIM))
+                row.addView(texts, lp(0, WRAP, 1f))
+                row.addView(text("›", 22f, Pal.DIM).apply { setPadding(dp(10), 0, dp(2), 0) })
+                g.addView(row)
+            }
+            col.addView(g)
+        }
+        sectionCards.clear()
+        fun sec(t: String, sub: String, vararg cards: View): Triple<String, String, () -> Unit> {
+            sectionCards[t] = cards.toList()
+            return Triple(t, sub, { openSection(t, cards.toList()) })
+        }
+        group("Charging & battery",
+            sec("⚡  Monitoring & battery", "Auto-start, refresh rate, current unit, design capacity", mon, bat),
+            sec("🔔  Alerts & notifications", "Temperature, target %, full, cable problems, weekly report", al, nt),
+            sec("🔌  Chargers & electricity cost", "Remember charger, currency, charger efficiency", ch, el),
+            sec("🔒  Charge control", if (Root.available == true) "Charge limit and more (root ✓)" else "Charge limit and more (needs root)", cc))
+        group("Display",
+            Triple("📶  Status bar text", "What it shows, icons, position", { selectTab(6) }),
+            Triple("🫧  Overlay bubble", "Floating watts bubble – look and content", { selectTab(5) }),
+            sec("🧩  Overlay, widget & tile", "Turn the bubble on, widget, quick tile", ov),
+            Triple("🎧  Headphones", "AirPods, Beats and other Bluetooth headphones", { selectTab(7) }),
+            sec("🎨  Appearance", "Theme, Material You colours", ap))
+        group("App",
+            sec("💾  Backup & data", "Backup, restore, reset drain stats", data),
+            sec("⬆  App updates", "Installed ${Updater.currentName(this)}", up),
+            sec("⚙  System", "Background running, notification settings", sys))
 
         col.addView(text("ChargeLab ${appVersion()} · Galaxy Note 20 Ultra & Galaxy Tab A9 · ${android.os.Build.MODEL}", 11f, Pal.DIM).apply {
             gravity = Gravity.CENTER
@@ -1630,7 +1660,7 @@ class MainActivity : Activity() {
         val t = sbPreviewText ?: return
         val s = Monitor.last ?: BubbleStyle.demoSample()
         val w = if (Monitor.smoothW.isNaN()) s.watt else Monitor.smoothW
-        t.text = StatusStyle.text(prefs, s, w)
+        t.text = StatusStyle.styled(prefs, s, w)
         t.textSize = prefs.sbFontSize.toFloat()
         t.typeface = Typeface.create(if (prefs.sbBold) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
         val light = prefs.sbPreviewLight
@@ -1679,6 +1709,38 @@ class MainActivity : Activity() {
             t.layoutParams = FrameLayout.LayoutParams(WRAP, MATCH).apply { leftMargin = x }
             t.requestLayout()
         }
+    }
+
+    private var secTitle: TextView? = null
+    private var secBody: LinearLayout? = null
+    private var lastSection: Pair<String, List<View>>? = null
+    private val sectionCards = HashMap<String, List<View>>()
+
+    /** Settings sub-page: shows the chosen settings cards on their own. */
+    private fun openSection(title: String, cards: List<View>) {
+        val body = secBody ?: return
+        lastSection = title to cards
+        secTitle?.text = title.substringAfter("  ")
+        body.removeAllViews()
+        val cols = split(body)
+        for (c in cards) { (c.parent as? android.view.ViewGroup)?.removeView(c); cols.add(c) }
+        selectTab(8)
+        (pages.getOrNull(8) as? ScrollView)?.scrollTo(0, 0)
+    }
+
+    private fun buildSectionPage(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
+        top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(4), dp(8), dp(12), dp(8))
+            setOnClickListener { selectTab(4) }
+        })
+        secTitle = text("", 17f, Pal.TEXT, bold = true)
+        top.addView(secTitle, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        col.addView(top)
+        secBody = vbox()
+        col.addView(secBody)
+        return col
     }
 
     private fun buildHeadphonesPage(): View {
@@ -1908,6 +1970,8 @@ class MainActivity : Activity() {
 
         val icoCard = card()
         cardTitle(icoCard, "Icons", "in front of each value")
+        cycleRow(icoCard, "Icon style", "Black & white icons take the text colour, like the system's own", listOf(1, 0), { prefs.sbIcoStyle },
+            { if (it == 1) "B&W" else "Colour" }) { prefs.sbIcoStyle = it; sbChanged() }
         switchRow(icoCard, "${StatusStyle.ICON_WATTS}  Watts", "e.g. ⚡6.6W", prefs.sbIcoWatts) { prefs.sbIcoWatts = it; sbChanged() }
         switchRow(icoCard, "${StatusStyle.ICON_BATT}  Battery %", "e.g. 🔋85%", prefs.sbIcoPct) { prefs.sbIcoPct = it; sbChanged() }
         switchRow(icoCard, "${StatusStyle.ICON_TEMP}  Battery temperature", "e.g. 🌡31°", prefs.sbIcoTemp) { prefs.sbIcoTemp = it; sbChanged() }

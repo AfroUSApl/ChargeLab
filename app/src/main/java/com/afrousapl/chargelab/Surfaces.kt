@@ -380,8 +380,17 @@ object StatusStyle {
     const val ICON_CPU = "🖥"
     const val ICON_TIME = "⏳"
 
+    /** Status bar text, with black & white icons drawn in when that style is chosen. */
+    fun styled(prefs: Prefs, s: Sample?, w: Double): CharSequence = MonoIcons.apply(text(prefs, s, w), s?.pct ?: 0)
+
     fun text(prefs: Prefs, s: Sample?, w: Double): String {
         if (s == null) return "— W"
+        val mono = prefs.sbIcoStyle == 1
+        val ICON_WATTS = if (mono) MonoIcons.WATTS.toString() else ICON_WATTS
+        val ICON_BATT = if (mono) MonoIcons.BATT.toString() else ICON_BATT
+        val ICON_TEMP = if (mono) MonoIcons.BATT_TEMP.toString() else ICON_TEMP
+        val ICON_CPU = if (mono) MonoIcons.CPU.toString() else ICON_CPU
+        val ICON_TIME = if (mono) MonoIcons.TIME.toString() else ICON_TIME
         val parts = ArrayList<String>()
         if (prefs.sbWatts) parts.add((if (prefs.sbIcoWatts) ICON_WATTS else "") + (if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
         if (prefs.sbPct) parts.add((if (prefs.sbIcoPct) ICON_BATT else "") + "${s.pct}%")
@@ -395,7 +404,7 @@ object StatusStyle {
                 if (m >= 60) "${m / 60}h${String.format(java.util.Locale.US, "%02d", m % 60)}" else "${m}m")
         }
         if (prefs.apOn && prefs.apStatusBar) AirPods.short(prefs.apCase, prefs.apLowest).takeIf { it.isNotEmpty() }?.let {
-            parts.add(if (prefs.sbIcoHead) it else it.removePrefix("🎧"))
+            parts.add(if (!prefs.sbIcoHead) it.removePrefix("🎧") else if (mono && it.startsWith("🎧")) MonoIcons.HEAD + it.removePrefix("🎧") else it)
         }
         if (parts.isEmpty()) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
         return parts.joinToString(if (prefs.sbCompact) " " else " · ")
@@ -448,6 +457,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
     private var lp: WindowManager.LayoutParams? = null
     private var builtVersion = -1
     private var bgKey = ""
+    private var lastPct = -1
     /** false while an app hides the status bar (full-screen video, games) */
     @Volatile private var barVisible = true
     /** when the status bar was last reported hidden (watchdog against missed updates) */
@@ -517,8 +527,9 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
         StatusBarScout.onChange = { reposition() }
         t.visibility = android.view.View.VISIBLE
         t.alpha = 1f
-        val txt = StatusStyle.text(prefs, s, w)
-        if (t.text.toString() != txt) {
+        val txt = StatusStyle.styled(prefs, s, w)
+        if (t.text.toString() != txt.toString() || (s != null && s.pct != lastPct)) {
+            lastPct = s?.pct ?: -1
             t.text = txt
             t.post { reposition() }
         }
@@ -544,7 +555,7 @@ class StatusText(private val ctx: Context, private val prefs: Prefs) {
             includeFontPadding = false
             setPadding((2 * d).toInt(), 0, (2 * d).toInt(), 0)
             if (prefs.sbShadow) setShadowLayer(2.5f * d, 0f, 0.5f * d, 0xB0000000.toInt())
-            text = StatusStyle.text(prefs, Monitor.last, Monitor.smoothW)
+            text = StatusStyle.styled(prefs, Monitor.last, Monitor.smoothW)
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, h,

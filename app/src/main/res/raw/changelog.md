@@ -1,3 +1,7 @@
+## 3.5 (code 35)
+- ⚙ Settings is now a tidy menu – Charging & battery, Display and App – each item opens its own page
+- 🔋 Status bar icons: new black & white style (default) drawn in the text colour – battery with its charge level, battery with thermometer, CPU chip, bolt, hourglass, headphones. Colour emoji still available
+
 ## 3.4 (code 34)
 - 🔋 Status bar text: tiny icons in front of each value – choose them one by one (⚡ watts, 🔋 battery %, 🌡 battery temperature, 🖥 CPU, ⏳ time to full, 🎧 headphones)
 - New status bar value: CPU temperature
