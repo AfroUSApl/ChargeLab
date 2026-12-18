@@ -1220,7 +1220,7 @@ class MainActivity : Activity() {
             }
         }, lp().apply { topMargin = dp(8) })
         apc.addView(text(
-            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
+            "AirPods & Beats: the direct connection reads left, right and case in 1% steps while they're connected to this phone. Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
             11.5f, Pal.DIM
         ), lp().apply { topMargin = dp(6) })
         cols.add(apc)

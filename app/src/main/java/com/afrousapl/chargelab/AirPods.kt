@@ -277,10 +277,33 @@ object Headsets {
     @Volatile var connectedDevices: List<android.bluetooth.BluetoothDevice> = emptyList()
 
     /** The connected AirPods / Beats, if any. */
-    fun appleDevice(): android.bluetooth.BluetoothDevice? = connectedDevices.firstOrNull { d ->
-        val n = try { d.name } catch (_: SecurityException) { null } ?: return@firstOrNull false
-        n.contains("AirPods", true) || n.contains("Beats", true) || n.contains("Powerbeats", true)
+    private fun isApple(d: android.bluetooth.BluetoothDevice): Boolean {
+        val n = try { d.name } catch (_: SecurityException) { null } ?: return false
+        return n.contains("AirPods", true) || n.contains("Beats", true) || n.contains("Powerbeats", true)
     }
+
+    @Volatile var appContext: Context? = null
+
+    /** The connected AirPods / Beats, if any: from the audio profiles, else any paired AirPods with a live link. */
+    fun appleDevice(): android.bluetooth.BluetoothDevice? {
+        connectedDevices.firstOrNull { isApple(it) }?.let { return it }
+        val ctx = appContext ?: return null
+        return try {
+            val bonded = ctx.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices ?: return null
+            AapClient.exempt()
+            bonded.firstOrNull { d ->
+                isApple(d) && try {
+                    d.javaClass.getMethod("isConnected").invoke(d) == true
+                } catch (_: Throwable) { false }
+            }
+        } catch (_: SecurityException) { null } catch (_: Exception) { null }
+    }
+
+    /** Paired AirPods / Beats names, for the test report. */
+    fun pairedApple(ctx: Context): List<String> = try {
+        ctx.getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices
+            ?.filter { isApple(it) }?.mapNotNull { it.name } ?: emptyList()
+    } catch (_: Exception) { emptyList() }
     private var headset: android.bluetooth.BluetoothProfile? = null
     private var a2dp: android.bluetooth.BluetoothProfile? = null
     private var started = false
@@ -356,6 +379,7 @@ object Headsets {
 
     /** Re-read connected headphones. Returns true if anything changed. */
     fun refresh(ctx: Context): Boolean {
+        appContext = ctx.applicationContext
         if (!hasPermission(ctx)) {
             val changed = devices.isNotEmpty(); devices = emptyList(); return changed
         }
@@ -443,6 +467,15 @@ object HeadphoneTest {
                 typeCount.entries.joinToString(", ") { "%02X×%d".format(it.key, it.value) } + "\n")
             Headsets.refresh(ctx)
             if (AirPods.lastIgnored.isNotEmpty()) sb.append("  Ignored (not your model): ${AirPods.lastIgnored}\n")
+            sb.append("  Connected Bluetooth audio: ").append(Headsets.connectedNames.joinToString().ifEmpty { "none" }).append("\n")
+            sb.append("  Paired AirPods/Beats: ").append(Headsets.pairedApple(ctx).joinToString().ifEmpty { "none" }).append("\n")
+            val apDev = Headsets.appleDevice()
+            sb.append("  AirPods connected now: ").append(apDev?.let { d -> try { d.name } catch (_: SecurityException) { null } ?: "yes" } ?: "no").append("\n")
+            val pr = Prefs(ctx)
+            if (pr.apOn && pr.apDirect && apDev != null) {
+                AapClient.update(true, apDev)
+                sb.append("  Direct connection now: ").append(AapClient.state).append("\n")
+            }
             sb.append("  Connected headphones reporting a %: ")
             sb.append(if (Headsets.devices.isEmpty()) "none" else Headsets.devices.joinToString { "${it.name} ${it.level}%" }).append("\n")
             if (prox > 0) {
@@ -509,7 +542,7 @@ object AapClient {
     @Volatile var via = ""
 
     /** Lift Android's hidden-API block for this app only (LSPosed HiddenApiBypass, no root needed). */
-    private fun exempt() {
+    fun exempt() {
         if (exempted) return
         exempted = true
         try {

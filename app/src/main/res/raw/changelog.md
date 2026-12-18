@@ -1,3 +1,7 @@
+## 3.2.2 (code 28)
+- 🎧 Finds your AirPods even when Android's audio profiles don't list them yet (checks paired AirPods with a live link)
+- Detection test shows connected audio devices, paired AirPods and starts the direct connection straight away
+
 ## 3.2.1 (code 27)
 - 🎧 AirPods direct connection no longer needs root: ChargeLab now lifts Android's block for itself
 - "Unlock with root" button now shows on rooted phones even before root was first used
