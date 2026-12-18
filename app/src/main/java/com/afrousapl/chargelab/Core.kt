@@ -323,6 +323,9 @@ class Prefs(ctx: Context) {
     var apNotif: Boolean
         get() = b("apNotif", true)
         set(v) = setB("apNotif", v)
+    var apLowest: Boolean
+        get() = b("apLowest", false)
+        set(v) = setB("apLowest", v)
     var apCase: Boolean
         get() = b("apCase", false)
         set(v) = setB("apCase", v)

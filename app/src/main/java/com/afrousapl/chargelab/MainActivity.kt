@@ -1178,6 +1178,7 @@ class MainActivity : Activity() {
         switchRow(apc, "In the status bar text", "e.g. 🎧80/70 or 🎧72%", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         switchRow(apc, "In the overlay bubble", null, prefs.apOverlay) { prefs.apOverlay = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         switchRow(apc, "In the notification", null, prefs.apNotif) { prefs.apNotif = it }
+        switchRow(apc, "Lowest bud only", "One number – whichever bud is lower, e.g. 🎧70% instead of 🎧80/70", prefs.apLowest) { prefs.apLowest = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         switchRow(apc, "Include the case", "e.g. 🎧80/70 ⌂45", prefs.apCase) { prefs.apCase = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
         divider(apc)
         switchRow(apc, "Low battery alert", null, prefs.apAlert) { prefs.apAlert = it }

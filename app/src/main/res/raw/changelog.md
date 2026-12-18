@@ -1,3 +1,6 @@
+## 3.3.1 (code 33)
+- 🎧 "Lowest bud only": status bar, bubble and notification show one number – the lower of the two buds (e.g. 🎧70%)
+
 ## 3.3 (code 32)
 - 🎧 AirPods & Beats: broadcast scanning is back as the main method, rebuilt to scan the way MaterialPods does (Apple filter + 4-second batches handled by the Bluetooth chip) – on by default
 - Direct connection moved to Advanced, off by default: most phones' Bluetooth refuses it because of an Android bug

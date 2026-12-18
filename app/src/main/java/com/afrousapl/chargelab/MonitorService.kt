@@ -406,7 +406,7 @@ class MonitorService : Service() {
         val parts = ArrayList<String>()
         if (s.full) parts.add("Full") else if (s.ttfSec > 0) parts.add("Full in ${fmtMin(s.ttfSec)}")
         ChargeControl.plan?.let { parts.add(0, it.phase) }
-        if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+        if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase, prefs.apLowest).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
         parts.add("${fmt(s.battTemp, 1)} °C")
         if (ses != null) parts.add(fmtDur(ses.durationMs))
         val small = if (prefs.sbIcon) Icon.createWithBitmap(StatusStyle.iconBitmap(this, w))
@@ -425,7 +425,7 @@ class MonitorService : Service() {
     }
 
     private fun buildIdle(s: Sample?): Notification {
-        val ap = if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase) else ""
+        val ap = if (prefs.apOn && prefs.apNotif) AirPods.short(prefs.apCase, prefs.apLowest) else ""
         val text = if (s == null) "Starting…" else "${s.pct}% · ${fmt(s.battTemp, 1)} °C" +
             (if (ap.isNotEmpty()) " · $ap" else " · auto-starts on plug-in")
         return Notification.Builder(this, CH_IDLE)

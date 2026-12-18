@@ -163,11 +163,15 @@ object AirPods {
     fun pct(v: Int) = if (v < 0) "—" else "$v%"
 
     /** Short text for the status bar / overlay / notification, e.g. "🎧80/70"; falls back to other headphones. */
-    fun short(withCase: Boolean = false): String {
+    fun short(withCase: Boolean = false, lowest: Boolean = false): String {
         if (!fresh) return Headsets.short()
+        val cs = if (withCase && case >= 0) " ⌂$case" else ""
+        if (lowest) {
+            val m = listOf(left, right).filter { it >= 0 }.minOrNull() ?: return "🎧–$cs"
+            return "🎧$m%$cs"
+        }
         val l = if (left < 0) "–" else "$left"
         val r = if (right < 0) "–" else "$right"
-        val cs = if (withCase && case >= 0) " ⌂$case" else ""
         return "🎧$l/$r$cs"
     }
 
