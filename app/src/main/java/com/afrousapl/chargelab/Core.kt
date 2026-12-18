@@ -305,6 +305,10 @@ class Prefs(ctx: Context) {
     var apOther: Boolean
         get() = b("apOther", true)
         set(v) = setB("apOther", v)
+    /** 0 = auto (match the connected AirPods), else a fixed model id */
+    var apModel: Int
+        get() = i("apModel", 0)
+        set(v) = setI("apModel", v)
     var apStatusBar: Boolean
         get() = b("apSb", false)
         set(v) = setB("apSb", v)

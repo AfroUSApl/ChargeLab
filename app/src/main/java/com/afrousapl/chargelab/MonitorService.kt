@@ -249,12 +249,13 @@ class MonitorService : Service() {
         }
         hourly(s.t)
         airpods?.update(prefs.apOn && prefs.apApple)
-        if (prefs.apOn && prefs.apOther) {
-            if (Headsets.refresh(this)) {
+        if (prefs.apOn) {
+            if (Headsets.refresh(this) && prefs.apOther) {
                 statusText?.update(Monitor.last, Monitor.smoothW)
                 Monitor.changed()
             }
         } else if (Headsets.devices.isNotEmpty()) Headsets.stop(this)
+        AirPods.updateAllowed(prefs.apModel, Headsets.connectedNames)
         Monitor.airpodsState = airpods?.state ?: ""
         checkAirPods()
         overlay?.update(s, Monitor.smoothW)

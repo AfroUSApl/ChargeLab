@@ -29,6 +29,33 @@ object AirPods {
     @Volatile var lastSeen = 0L
     @Volatile var caseSeen = 0L
     @Volatile var rssi = -999
+    /** only these model ids are accepted (null = any) – set from your connected AirPods or your choice */
+    @Volatile var allowed: Set<Int>? = null
+    /** model id of the last ignored packet (someone else's headphones), for the detection test */
+    @Volatile var lastIgnored = ""
+
+    val FAMILY_PRO = setOf(0x0E20, 0x1420, 0x2420)
+    val FAMILY_MAX = setOf(0x0A20, 0x1F20)
+    val FAMILY_STD = setOf(0x0220, 0x0F20, 0x1320, 0x1920, 0x1B20)
+    val FAMILY_BEATS = setOf(0x0320, 0x0B20, 0x0520, 0x1020, 0x0620, 0x0920, 0x1120, 0x1720, 0x1220)
+
+    /** Choices for "My headphones" (0 = auto from the connected name). */
+    val CHOICES = listOf(0, 0x0E20, 0x1420, 0x2420, 0x0220, 0x0F20, 0x1320, 0x1920, 0x1B20, 0x0A20)
+    fun choiceLabel(id: Int): String = if (id == 0) "Auto" else MODELS[id] ?: "Model %04X".format(id)
+
+    /** Which models to accept, from the setting or the name of the connected headphones. */
+    fun updateAllowed(choice: Int, connectedNames: List<String>) {
+        if (choice != 0) { allowed = setOf(choice); return }
+        val n = connectedNames.firstOrNull { it.contains("AirPods", true) || it.contains("Beats", true) || it.contains("Powerbeats", true) }
+        allowed = when {
+            n == null -> allowed            // keep the last known family while not connected
+            n.contains("Max", true) -> FAMILY_MAX
+            n.contains("Pro", true) && n.contains("AirPods", true) -> FAMILY_PRO
+            n.contains("AirPods", true) -> FAMILY_STD
+            else -> FAMILY_BEATS
+        }
+    }
+
     /** called (main thread not guaranteed) when new data arrives */
     @Volatile var onUpdate: (() -> Unit)? = null
 
@@ -52,6 +79,11 @@ object AirPods {
         fun b(i: Int) = d[i].toInt() and 0xFF
         val modelId = (b(3) shl 8) or b(4)
         val name = MODELS[modelId] ?: return false          // not a known headphone
+        val ok = allowed
+        if (ok != null && modelId !in ok) {                 // someone else's pair nearby
+            lastIgnored = "$name (%d dBm)".format(signal)
+            return false
+        }
         // ignore weaker signals (other people's AirPods) while we have a strong recent one
         val recentStrong = now - lastSeen < 10_000 && rssi > signal + 8
         if (recentStrong) return false
@@ -180,6 +212,8 @@ object Headsets {
     class Dev(val address: String, val name: String, val level: Int)
 
     @Volatile var devices: List<Dev> = emptyList()
+    /** names of all connected headphones, with or without a battery % */
+    @Volatile var connectedNames: List<String> = emptyList()
     private var headset: android.bluetooth.BluetoothProfile? = null
     private var a2dp: android.bluetooth.BluetoothProfile? = null
     private var started = false
@@ -266,6 +300,7 @@ object Headsets {
         } catch (_: SecurityException) {
         } catch (_: Exception) {
         }
+        connectedNames = found.values.mapNotNull { d -> try { d.name } catch (_: SecurityException) { null } }
         val list = found.values.mapNotNull { d ->
             val name = try { d.name } catch (_: SecurityException) { null } ?: "Headphones"
             val lvl = level(d)
@@ -330,6 +365,7 @@ object HeadphoneTest {
             sb.append("  Apple packets: $apple\n")
             sb.append("  AirPods/Beats packets: $prox\n")
             Headsets.refresh(ctx)
+            if (AirPods.lastIgnored.isNotEmpty()) sb.append("  Ignored (not your model): ${AirPods.lastIgnored}\n")
             sb.append("  Connected headphones reporting a %: ")
             sb.append(if (Headsets.devices.isEmpty()) "none" else Headsets.devices.joinToString { "${it.name} ${it.level}%" }).append("\n")
             if (prox > 0) {

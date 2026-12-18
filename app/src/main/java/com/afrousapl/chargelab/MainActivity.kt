@@ -1161,6 +1161,13 @@ class MainActivity : Activity() {
             updateLive()
         }
         switchRow(apc, "AirPods & Beats", "Left, right and case, from their own Bluetooth broadcast", prefs.apApple) { prefs.apApple = it; updateLive() }
+        cycleRow(apc, "My AirPods", "Auto = matches your connected AirPods' name; others nearby are ignored",
+            AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
+            prefs.apModel = it
+            AirPods.updateAllowed(it, Headsets.connectedNames)
+            AirPods.lastSeen = 0L; AirPods.left = -1; AirPods.right = -1; AirPods.case = -1
+            updateLive()
+        }
         switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
             prefs.apOther = it
             if (it) requestAirPodsPermission()

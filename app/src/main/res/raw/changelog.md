@@ -1,3 +1,8 @@
+## 3.1.2 (code 23)
+- AirPods: only your own pair is shown – the model is matched to your connected AirPods' name (e.g. "AirPods Pro …"), other people's AirPods nearby are ignored
+- New "My AirPods" choice (Auto or a specific model)
+- Detection test also lists ignored nearby headphones
+
 ## 3.1.1 (code 22)
 - Fix: after updating from 3.0, ChargeLab now asks for the Bluetooth "connect" permission needed for the combined headphone %
 - AirPods: if the phone's Bluetooth chip drops filtered scans, ChargeLab switches to an unfiltered scan after 90 s
