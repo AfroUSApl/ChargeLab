@@ -1,3 +1,9 @@
+## 3.1.1 (code 22)
+- Fix: after updating from 3.0, ChargeLab now asks for the Bluetooth "connect" permission needed for the combined headphone %
+- AirPods: if the phone's Bluetooth chip drops filtered scans, ChargeLab switches to an unfiltered scan after 90 s
+- New "Test headphone detection" button (Settings → Headphones) shows exactly what the phone receives
+- The AirPods card shows how many signals have arrived
+
 ## 3.1 (code 21)
 - 🎧 Other Bluetooth headphones: Soundcore, Galaxy Buds, Sony and most others – one combined %, the same value your phone's Bluetooth settings show
 - Shown in the same Headphones card, status bar text, overlay and notification (e.g. 🎧72%)

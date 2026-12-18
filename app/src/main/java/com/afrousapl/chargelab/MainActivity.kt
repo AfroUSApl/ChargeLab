@@ -155,6 +155,8 @@ class MainActivity : Activity() {
         super.onResume()
         Monitor.addListener(listener)
         applyScreenOn()
+        // headphones were turned on in an older version → ask for anything still missing
+        if (prefs.apOn && (!AirPods.hasPermission(this) || !Headsets.hasPermission(this))) requestAirPodsPermission()
         updateLive()
         if (currentTab == 1) loadHistory()
     }
@@ -1174,6 +1176,20 @@ class MainActivity : Activity() {
         cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
             prefs.apAlertPct = it
         }
+        apc.addView(button("Test headphone detection (20 s)") {
+            toast("Testing for 20 seconds – open the AirPods case next to the phone now")
+            HeadphoneTest.run(this) { r ->
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("🎧 Headphone detection").setMessage(r)
+                        .setPositiveButton("Copy") { _, _ ->
+                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ChargeLab headphones", r))
+                            toast("Copied")
+                        }
+                        .setNegativeButton("OK", null).show()
+                    updateLive()
+                }
+            }
+        }, lp().apply { topMargin = dp(8) })
         apc.addView(text(
             "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
             11.5f, Pal.DIM
@@ -1456,7 +1472,8 @@ class MainActivity : Activity() {
         }
         if (AirPods.lastSeen == 0L) {
             apTitle?.text = "🎧 AIRPODS"
-            apSub?.text = Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") } ?: "open the case near the phone"
+            apSub?.text = Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") }
+                ?: "open the case near the phone · ${AirPodsScanner.seen} signals"
             v(apL, -1, false); v(apR, -1, false); v(apC, -1, false)
             return
         }

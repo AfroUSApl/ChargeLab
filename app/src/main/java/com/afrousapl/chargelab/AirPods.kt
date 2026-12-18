@@ -97,12 +97,19 @@ object AirPods {
 class AirPodsScanner(private val ctx: Context) {
     private var scanning = false
     private var startedAt = 0L
+    private var filtered = true
     @Volatile var state = "Off"
+
+    companion object {
+        /** packets received by the background scan (any Apple data) – shown in the card */
+        @Volatile var seen = 0
+    }
 
     private val cb = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult?) {
             val r = result ?: return
             val data = r.scanRecord?.getManufacturerSpecificData(76) ?: return
+            seen++
             if (AirPods.parse(data, r.rssi)) AirPods.onUpdate?.invoke()
         }
 
@@ -120,6 +127,11 @@ class AirPodsScanner(private val ctx: Context) {
     fun update(want: Boolean) {
         val now = System.currentTimeMillis()
         if (want && scanning && now - startedAt > 20 * 60_000L) stop()
+        // some phones' Bluetooth chips drop manufacturer-data filters: if nothing arrives for
+        // 90 s, scan without a filter (Apple data is then picked out in software)
+        if (want && scanning && filtered && seen == 0 && now - startedAt > 90_000L) {
+            stop(); filtered = false
+        }
         if (want && !scanning) start() else if (!want && scanning) stop()
         if (!want) state = "Off"
     }
@@ -130,17 +142,19 @@ class AirPodsScanner(private val ctx: Context) {
             val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter == null || !adapter.isEnabled) { state = "Bluetooth is off"; return }
             val scanner = adapter.bluetoothLeScanner ?: run { state = "Bluetooth LE not available"; return }
-            val filter = ScanFilter.Builder()
-                .setManufacturerData(76, byteArrayOf(0x07), byteArrayOf(0xFF.toByte()))
-                .build()
             val settings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                .setScanMode(if (filtered) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED)
                 .setReportDelay(0)
                 .build()
-            scanner.startScan(listOf(filter), settings, cb)
+            if (filtered) {
+                val filter = ScanFilter.Builder()
+                    .setManufacturerData(76, byteArrayOf(0x07), byteArrayOf(0xFF.toByte()))
+                    .build()
+                scanner.startScan(listOf(filter), settings, cb)
+            } else scanner.startScan(null, settings, cb)
             scanning = true
             startedAt = System.currentTimeMillis()
-            state = "Listening ✓"
+            state = if (filtered) "Listening ✓" else "Listening ✓ (unfiltered)"
         } catch (e: SecurityException) {
             state = "Needs 'Nearby devices' permission"
         } catch (e: Exception) {
@@ -180,7 +194,8 @@ object Headsets {
             ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     /** Connect to the headset / audio profiles once (needs BLUETOOTH_CONNECT on Android 12+). */
-    fun start(ctx: Context) {
+    fun start(c: Context) {
+        val ctx = c.applicationContext
         if (started || !hasPermission(ctx)) return
         val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         val listener = object : android.bluetooth.BluetoothProfile.ServiceListener {
@@ -267,5 +282,66 @@ object Headsets {
     fun short(): String {
         val d = others().firstOrNull() ?: return ""
         return "🎧${d.level}%"
+    }
+}
+
+
+/** "Test headphone detection": what the phone actually receives, in plain words. */
+object HeadphoneTest {
+    fun run(ctx: Context, done: (String) -> Unit) {
+        val sb = StringBuilder()
+        val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+        val lm = ctx.getSystemService(android.location.LocationManager::class.java)
+        val locOn = try { if (Build.VERSION.SDK_INT >= 28) lm?.isLocationEnabled == true else true } catch (_: Exception) { false }
+        sb.append("Bluetooth: ").append(if (adapter?.isEnabled == true) "on ✓" else "OFF ✗").append("\n")
+        sb.append("Nearby devices – scan: ").append(if (AirPods.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
+        sb.append("Nearby devices – connect: ").append(if (Headsets.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
+        sb.append("Location services: ").append(if (locOn) "on" else "off (some phones then hide Bluetooth scans)").append("\n\n")
+
+        Headsets.start(ctx)   // connect to the headset profiles now; read them at the end
+
+        if (adapter?.isEnabled != true || !AirPods.hasPermission(ctx)) { done(sb.toString()); return }
+        val scanner = adapter.bluetoothLeScanner ?: run { sb.append("Bluetooth LE scanner not available"); done(sb.toString()); return }
+        var all = 0; var apple = 0; var prox = 0; var best = -999; var bestHex = ""
+        val addrs = HashSet<String>()
+        val cb = object : ScanCallback() {
+            override fun onScanResult(t: Int, r: ScanResult?) {
+                r ?: return
+                all++; addrs.add(r.device.address)
+                val d = r.scanRecord?.getManufacturerSpecificData(76) ?: return
+                apple++
+                if (d.isNotEmpty() && d[0] == 0x07.toByte()) {
+                    prox++
+                    if (r.rssi > best) { best = r.rssi; bestHex = d.take(10).joinToString("") { "%02X".format(it) } }
+                    AirPods.parse(d, r.rssi)
+                }
+            }
+            override fun onScanFailed(errorCode: Int) { sb.append("Scan failed: error $errorCode\n") }
+        }
+        try {
+            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb)
+        } catch (e: Exception) {
+            sb.append("Scan could not start: ${e.message}"); done(sb.toString()); return
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            try { scanner.stopScan(cb) } catch (_: Exception) {}
+            sb.append("20-second scan:\n")
+            sb.append("  Bluetooth LE packets: $all from ${addrs.size} devices\n")
+            sb.append("  Apple packets: $apple\n")
+            sb.append("  AirPods/Beats packets: $prox\n")
+            Headsets.refresh(ctx)
+            sb.append("  Connected headphones reporting a %: ")
+            sb.append(if (Headsets.devices.isEmpty()) "none" else Headsets.devices.joinToString { "${it.name} ${it.level}%" }).append("\n")
+            if (prox > 0) {
+                sb.append("  Strongest: $best dBm · data $bestHex\n")
+                sb.append("  Decoded: ${AirPods.model} · L ${AirPods.pct(AirPods.left)} · R ${AirPods.pct(AirPods.right)} · case ${AirPods.pct(AirPods.case)}\n")
+            } else if (all == 0) {
+                sb.append("\nNothing at all was received – Bluetooth scanning is blocked for apps on this phone right now. " +
+                    (if (!locOn) "Try turning Location on and test again." else "Try turning Bluetooth off and on."))
+            } else {
+                sb.append("\nOther Bluetooth devices were seen but no AirPods broadcast. Open the case lid right next to the phone during the test.")
+            }
+            done(sb.toString())
+        }, 20_000)
     }
 }
