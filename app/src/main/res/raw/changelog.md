@@ -1,3 +1,7 @@
+## 3.6 (code 38)
+- 🌙 Smart overnight charging: new Bedtime (default 22:00) – the plan only runs from bedtime until your alarm or ready-by time, so daytime and evening charging stay normal
+- Daytime alarms no longer start the overnight plan
+
 ## 3.5.2 (code 37)
 - Fixed: the headphones card title broke into several lines on the tablet ("AIR POD S")
 

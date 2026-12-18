@@ -2060,6 +2060,27 @@ class MainActivity : Activity() {
             }, prefs.nightReadyMin / 60, prefs.nightReadyMin % 60, true).show()
         }
         set.addView(readyRow)
+        switchRow(set, "Only after bedtime", "Daytime charging stays normal – the plan starts at bedtime", prefs.nightBedOn) {
+            prefs.nightBedOn = it; updateNight()
+        }
+        val bedRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+        val bedTexts = vbox()
+        bedTexts.addView(text("Bedtime", 15f))
+        bedTexts.addView(text("Charging before this is normal", 12f, Pal.DIM))
+        bedRow.addView(bedTexts, lp(0, WRAP, 1f))
+        val bedTv = text(String.format(Locale.US, "%02d:%02d", prefs.nightBedMin / 60, prefs.nightBedMin % 60), 15f, Pal.GREEN, bold = true).apply {
+            background = roundBg(Pal.GREEN_DARK, 14f, null)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+        }
+        bedRow.addView(bedTv)
+        bedRow.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                prefs.nightBedMin = h * 60 + m
+                bedTv.text = String.format(Locale.US, "%02d:%02d", h, m)
+                updateNight()
+            }, prefs.nightBedMin / 60, prefs.nightBedMin % 60, true).show()
+        }
+        set.addView(bedRow)
         divider(set)
         fun syncBar() {
             planBar?.apply { fastBelow = prefs.nightFastBelow; slowFrom = prefs.nightSlowFrom; hold = prefs.nightHold; invalidate() }
@@ -2119,7 +2140,7 @@ class MainActivity : Activity() {
         val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
         val now = System.currentTimeMillis()
         val plan = ChargeControl.plan
-        val readyWin = ChargeControl.readyTime(this, prefs, now)
+        val readyWin = ChargeControl.readyTime(this, prefs, now, ignoreBedtime = true)
         val ready = plan?.ready ?: readyWin ?: run {
             val c = java.util.Calendar.getInstance()
             c.set(java.util.Calendar.HOUR_OF_DAY, prefs.nightReadyMin / 60)
@@ -2210,6 +2231,7 @@ class MainActivity : Activity() {
             ChargeControl.unsafe -> "Disabled – not safe on this phone"
             plan != null -> "🌙 " + plan.phase
             s == null || s.plugged == 0 -> if (ready != null) "Ready – plug in tonight" else "Waiting for the night window"
+            ready == null && prefs.nightBedOn -> "Normal charging – plan starts at bedtime"
             else -> "Not active now"
         }
         if (plan != null) phaseTv.setTextColor(if (ChargeControl.paused) Pal.AMBER else Pal.GREEN)
@@ -2218,6 +2240,7 @@ class MainActivity : Activity() {
             plan != null -> "Full by ${hm.format(Date(plan.ready))} (${if (plan.viaAlarm) "alarm" else "set time"}) · final top-up starts ≈ ${hm.format(Date(plan.resumeAt))}" +
                 (if (plan.lowStart) "\nPlugged in below ${prefs.nightFastBelow}% – fast charging first" else "")
             ready != null -> "Next ready-by: ${hm.format(Date(ready))} ($readySrc). The plan starts when you plug in."
+            prefs.nightBedOn -> "Runs from bedtime ${String.format(Locale.US, "%02d:%02d", prefs.nightBedMin / 60, prefs.nightBedMin % 60)} until your next alarm (or ${String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60)}). Charging during the day is normal."
             else -> "Runs when the ready-by time is 1–14 hours away (next alarm or ${String.format(Locale.US, "%02d:%02d", prefs.nightReadyMin / 60, prefs.nightReadyMin % 60)})."
         }
         val sa = ChargeControl.slowAmps

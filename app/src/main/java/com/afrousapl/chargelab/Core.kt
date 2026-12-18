@@ -142,6 +142,14 @@ class Prefs(ctx: Context) {
         get() = i("nightReady", 7 * 60)
         set(v) = setI("nightReady", v)
     /** start in fast mode only when the battery is below this % */
+    /** only run the overnight plan after bedtime */
+    var nightBedOn: Boolean
+        get() = b("nightBedOn", true)
+        set(v) = setB("nightBedOn", v)
+    /** bedtime in minutes after midnight */
+    var nightBedMin: Int
+        get() = i("nightBed", 22 * 60)
+        set(v) = setI("nightBed", v)
     var nightFastBelow: Int
         get() = i("nightFastBelow", 30)
         set(v) = setI("nightFastBelow", v)

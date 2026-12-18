@@ -66,27 +66,49 @@ object ChargeControl {
 
     private val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-    /** Next "ready by" time if it is 1–14 h away, otherwise null. */
-    fun readyTime(ctx: Context, prefs: Prefs, now: Long): Long? {
-        var t: Long? = null
-        if (prefs.nightUseAlarm) {
-            try {
-                val am = ctx.getSystemService(AlarmManager::class.java)
-                t = am.nextAlarmClock?.triggerTime
-            } catch (_: Exception) {
-            }
-        }
-        if (t == null) {
-            val c = Calendar.getInstance()
-            c.timeInMillis = now
-            c.set(Calendar.HOUR_OF_DAY, prefs.nightReadyMin / 60)
-            c.set(Calendar.MINUTE, prefs.nightReadyMin % 60)
-            c.set(Calendar.SECOND, 0)
-            if (c.timeInMillis <= now) c.add(Calendar.DAY_OF_YEAR, 1)
-            t = c.timeInMillis
-        }
+    /** The last bedtime at or before [t]. */
+    fun bedtimeBefore(prefs: Prefs, t: Long): Long {
+        val c = Calendar.getInstance()
+        c.timeInMillis = t
+        c.set(Calendar.HOUR_OF_DAY, prefs.nightBedMin / 60)
+        c.set(Calendar.MINUTE, prefs.nightBedMin % 60)
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+        if (c.timeInMillis > t) c.add(Calendar.DAY_OF_YEAR, -1)
+        return c.timeInMillis
+    }
+
+    /** Next fixed ready-by time after [now]. */
+    fun fixedReady(prefs: Prefs, now: Long): Long {
+        val c = Calendar.getInstance()
+        c.timeInMillis = now
+        c.set(Calendar.HOUR_OF_DAY, prefs.nightReadyMin / 60)
+        c.set(Calendar.MINUTE, prefs.nightReadyMin % 60)
+        c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+        if (c.timeInMillis <= now) c.add(Calendar.DAY_OF_YEAR, 1)
+        return c.timeInMillis
+    }
+
+    /** A ready-by time [t] fits the night when it is 1–14 h away and (with bedtime on) we're past bedtime. */
+    private fun fits(prefs: Prefs, t: Long, now: Long, ignoreBedtime: Boolean): Boolean {
         val dt = t - now
-        return if (dt in 3_600_000L..14 * 3_600_000L) t else null
+        if (dt !in 3_600_000L..14 * 3_600_000L) return false
+        if (!prefs.nightBedOn || ignoreBedtime) return true
+        val bed = bedtimeBefore(prefs, t)
+        return t - bed <= 14 * 3_600_000L && now >= bed
+    }
+
+    /**
+     * Next "ready by" time for tonight's plan, or null outside the night window.
+     * With bedtime on, the plan only runs between bedtime and the alarm / ready-by time,
+     * so daytime charging (and daytime alarms) stay normal.
+     */
+    fun readyTime(ctx: Context, prefs: Prefs, now: Long, ignoreBedtime: Boolean = false): Long? {
+        if (prefs.nightUseAlarm) {
+            val a = try { ctx.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime } catch (_: Exception) { null }
+            if (a != null && fits(prefs, a, now, ignoreBedtime)) return a
+        }
+        val t = fixedReady(prefs, now)
+        return if (fits(prefs, t, now, ignoreBedtime)) t else null
     }
 
     /** Tonight's plan, for the Night tab (null when no overnight plan is active). */
