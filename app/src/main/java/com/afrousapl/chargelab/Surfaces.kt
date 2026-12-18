@@ -374,19 +374,29 @@ object StatusStyle {
         return android.graphics.drawable.InsetDrawable(g, 0, inset, 0, inset)
     }
 
+    const val ICON_WATTS = "⚡"
+    const val ICON_BATT = "🔋"
+    const val ICON_TEMP = "🌡"
+    const val ICON_CPU = "🖥"
+    const val ICON_TIME = "⏳"
+
     fun text(prefs: Prefs, s: Sample?, w: Double): String {
         if (s == null) return "— W"
         val parts = ArrayList<String>()
-        if (prefs.sbWatts) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), if (Math.abs(w) >= 10) 1 else 1)) + "W")
-        if (prefs.sbPct) parts.add("${s.pct}%")
-        if (prefs.sbTemp) parts.add("${fmt(s.battTemp, 0)}°")
+        if (prefs.sbWatts) parts.add((if (prefs.sbIcoWatts) ICON_WATTS else "") + (if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
+        if (prefs.sbPct) parts.add((if (prefs.sbIcoPct) ICON_BATT else "") + "${s.pct}%")
+        if (prefs.sbTemp) parts.add((if (prefs.sbIcoTemp) ICON_TEMP else "") + "${fmt(s.battTemp, 0)}°")
+        if (prefs.sbCpu && !s.cpuTemp.isNaN() && s.cpuTemp > 0) parts.add((if (prefs.sbIcoCpu) ICON_CPU else "CPU ") + "${fmt(s.cpuTemp, 0)}°")
         if (prefs.sbAmps) parts.add("${fmt(Math.abs(s.amp), 2)}A")
         if (prefs.sbVolts) parts.add("${fmt(s.volt, 2)}V")
         if (prefs.sbTime && s.plugged > 0 && s.ttfSec > 0) {
             val m = (s.ttfSec + 59) / 60
-            parts.add(if (m >= 60) "${m / 60}h${String.format(java.util.Locale.US, "%02d", m % 60)}" else "${m}m")
+            parts.add((if (prefs.sbIcoTime) ICON_TIME else "") +
+                if (m >= 60) "${m / 60}h${String.format(java.util.Locale.US, "%02d", m % 60)}" else "${m}m")
         }
-        if (prefs.apOn && prefs.apStatusBar) AirPods.short(prefs.apCase, prefs.apLowest).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+        if (prefs.apOn && prefs.apStatusBar) AirPods.short(prefs.apCase, prefs.apLowest).takeIf { it.isNotEmpty() }?.let {
+            parts.add(if (prefs.sbIcoHead) it else it.removePrefix("🎧"))
+        }
         if (parts.isEmpty()) parts.add((if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + "W")
         return parts.joinToString(if (prefs.sbCompact) " " else " · ")
     }

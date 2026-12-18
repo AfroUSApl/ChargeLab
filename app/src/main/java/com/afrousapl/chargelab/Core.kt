@@ -286,6 +286,28 @@ class Prefs(ctx: Context) {
     var sbTime: Boolean
         get() = b("sbTime", false)
         set(v) = setB("sbTime", v)
+    var sbCpu: Boolean
+        get() = b("sbCpu", false)
+        set(v) = setB("sbCpu", v)
+    // tiny icons in front of each status-bar value
+    var sbIcoWatts: Boolean
+        get() = b("sbIcoWatts", false)
+        set(v) = setB("sbIcoWatts", v)
+    var sbIcoPct: Boolean
+        get() = b("sbIcoPct", true)
+        set(v) = setB("sbIcoPct", v)
+    var sbIcoTemp: Boolean
+        get() = b("sbIcoTemp", true)
+        set(v) = setB("sbIcoTemp", v)
+    var sbIcoCpu: Boolean
+        get() = b("sbIcoCpu", true)
+        set(v) = setB("sbIcoCpu", v)
+    var sbIcoTime: Boolean
+        get() = b("sbIcoTime", false)
+        set(v) = setB("sbIcoTime", v)
+    var sbIcoHead: Boolean
+        get() = b("sbIcoHead", true)
+        set(v) = setB("sbIcoHead", v)
     var sbOnlyCharging: Boolean
         get() = b("sbOnlyCharging", false)
         set(v) = setB("sbOnlyCharging", v)

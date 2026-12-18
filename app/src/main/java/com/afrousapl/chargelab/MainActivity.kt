@@ -274,6 +274,7 @@ class MainActivity : Activity() {
         pages.add(page(buildSettings()))
         pages.add(page(buildOverlayPage()))
         pages.add(page(buildStatusBarPage()))
+        pages.add(page(buildHeadphonesPage()))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         main.addView(content, lp(MATCH, 0, 1f))
 
@@ -1153,10 +1154,10 @@ class MainActivity : Activity() {
         switchRow(al, "Weekly report", "Sunday evening summary notification", prefs.weeklyReport) { prefs.weeklyReport = it }
         cols.add(al)
 
-        // ---- 🎧 AirPods ----
-        val apc = card()
-        cardTitle(apc, "🎧 Headphones")
-        switchRow(apc, "Show headphone battery", "Asks for 'Nearby devices' once – never used for location.", prefs.apOn) {
+        // ---- 🎧 Headphones (details on their own page) ----
+        val hp = card()
+        cardTitle(hp, "🎧 Headphones")
+        switchRow(hp, "Show headphone battery", "AirPods & Beats: left, right and case. Other headphones: one %.", prefs.apOn) {
             prefs.apOn = it
             if (it) {
                 requestAirPodsPermission()
@@ -1164,75 +1165,8 @@ class MainActivity : Activity() {
             }
             updateLive()
         }
-        switchRow(apc, "AirPods & Beats", "Left, right and case from the AirPods' own Bluetooth broadcast (10% steps, like MaterialPods). Needs Location permission.", prefs.apApple) {
-            prefs.apApple = it
-            if (it) requestAirPodsPermission()
-            updateLive()
-        }
-        switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
-            prefs.apOther = it
-            if (it) requestAirPodsPermission()
-            updateLive()
-        }
-        divider(apc)
-        switchRow(apc, "In the status bar text", "e.g. 🎧80/70 or 🎧72%", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
-        switchRow(apc, "In the overlay bubble", null, prefs.apOverlay) { prefs.apOverlay = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
-        switchRow(apc, "In the notification", null, prefs.apNotif) { prefs.apNotif = it }
-        switchRow(apc, "Lowest bud only", "One number – whichever bud is lower, e.g. 🎧70% instead of 🎧80/70", prefs.apLowest) { prefs.apLowest = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
-        switchRow(apc, "Include the case", "e.g. 🎧80/70 ⌂45", prefs.apCase) { prefs.apCase = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
-        divider(apc)
-        switchRow(apc, "Low battery alert", null, prefs.apAlert) { prefs.apAlert = it }
-        cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
-            prefs.apAlertPct = it
-        }
-        divider(apc)
-        apc.addView(text("ADVANCED", 11f, Pal.DIM).apply { letterSpacing = 0.12f; setPadding(0, dp(10), 0, 0) })
-        cycleRow(apc, "My AirPods", "Auto matches your connected AirPods; others nearby are ignored",
-            AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
-            prefs.apModel = it
-            AirPods.updateAllowed(it, Headsets.connectedNames)
-            updateLive()
-        }
-        apc.addView(button("Allow AirPods updates in the background") {
-            if (!AirPods.hasLocation(this)) { requestAirPodsPermission(); return@button }
-            toast("Permissions → Location → Allow all the time")
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-            } catch (_: Exception) {
-            }
-        }, lp().apply { topMargin = dp(8) })
-        switchRow(apc, "Direct connection (experimental)", "1% steps over the AirPods' own link. Most phones' Bluetooth refuses it (an Android bug) – works on Pixel with Android 16 QPR3, OnePlus/OPPO with Android 16, or with LibrePods' root fix.", prefs.apDirect) {
-            prefs.apDirect = it
-            if (it) requestAirPodsPermission()
-            updateLive()
-        }
-        if (AapClient.blocked && Root.available != false) {
-            apc.addView(button("Unlock direct connection with root") {
-                Thread {
-                    val ok = AapClient.unlockWithRoot(this)
-                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLab restarts in a moment" else "Root wasn't granted") }
-                }.start()
-            }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
-        }
-        apc.addView(button("Test headphone detection (20 s)") {
-            toast("Testing for 20 seconds – open the AirPods case next to the phone now")
-            HeadphoneTest.run(this) { r ->
-                runOnUiThread {
-                    AlertDialog.Builder(this).setTitle("🎧 Headphone detection").setMessage(r)
-                        .setPositiveButton("Copy") { _, _ ->
-                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ChargeLab headphones", r))
-                            toast("Copied")
-                        }
-                        .setNegativeButton("OK", null).show()
-                    updateLive()
-                }
-            }
-        }, lp().apply { topMargin = dp(8) })
-        apc.addView(text(
-            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
-            11.5f, Pal.DIM
-        ), lp().apply { topMargin = dp(6) })
-        cols.add(apc)
+        hp.addView(button("Headphone settings ›", filled = true) { selectTab(7) }, lp().apply { topMargin = dp(4); bottomMargin = dp(6) })
+        cols.add(hp)
 
         // ---- charge control (root) ----
         val cc = card()
@@ -1747,6 +1681,98 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildHeadphonesPage(): View {
+        val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
+        val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
+        top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
+            setPadding(dp(4), dp(8), dp(12), dp(8))
+            setOnClickListener { selectTab(4) }
+        })
+        top.addView(text("Headphones", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
+        col.addView(top)
+        val cols = split(col)
+        val apc = card()
+        cardTitle(apc, "AirPods & earbuds")
+        switchRow(apc, "Show headphone battery", "Asks for 'Nearby devices' once – never used for location.", prefs.apOn) {
+            prefs.apOn = it
+            if (it) {
+                requestAirPodsPermission()
+                if (!Monitor.running) MonitorService.start(this)
+            }
+            updateLive()
+        }
+        switchRow(apc, "AirPods & Beats", "Left, right and case from the AirPods' own Bluetooth broadcast (10% steps, like MaterialPods). Needs Location permission.", prefs.apApple) {
+            prefs.apApple = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
+            prefs.apOther = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        divider(apc)
+        switchRow(apc, "In the status bar text", "e.g. 🎧80/70 or 🎧72%", prefs.apStatusBar) { prefs.apStatusBar = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "In the overlay bubble", null, prefs.apOverlay) { prefs.apOverlay = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "In the notification", null, prefs.apNotif) { prefs.apNotif = it }
+        switchRow(apc, "Lowest bud only", "One number – whichever bud is lower, e.g. 🎧70% instead of 🎧80/70", prefs.apLowest) { prefs.apLowest = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        switchRow(apc, "Include the case", "e.g. 🎧80/70 ⌂45", prefs.apCase) { prefs.apCase = it; prefs.ovStyleVersion = prefs.ovStyleVersion + 1 }
+        divider(apc)
+        switchRow(apc, "Low battery alert", null, prefs.apAlert) { prefs.apAlert = it }
+        cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
+            prefs.apAlertPct = it
+        }
+        divider(apc)
+        apc.addView(text("ADVANCED", 11f, Pal.DIM).apply { letterSpacing = 0.12f; setPadding(0, dp(10), 0, 0) })
+        cycleRow(apc, "My AirPods", "Auto matches your connected AirPods; others nearby are ignored",
+            AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
+            prefs.apModel = it
+            AirPods.updateAllowed(it, Headsets.connectedNames)
+            updateLive()
+        }
+        apc.addView(button("Allow AirPods updates in the background") {
+            if (!AirPods.hasLocation(this)) { requestAirPodsPermission(); return@button }
+            toast("Permissions → Location → Allow all the time")
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }, lp().apply { topMargin = dp(8) })
+        switchRow(apc, "Direct connection (experimental)", "1% steps over the AirPods' own link. Most phones' Bluetooth refuses it (an Android bug) – works on Pixel with Android 16 QPR3, OnePlus/OPPO with Android 16, or with LibrePods' root fix.", prefs.apDirect) {
+            prefs.apDirect = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        if (AapClient.blocked && Root.available != false) {
+            apc.addView(button("Unlock direct connection with root") {
+                Thread {
+                    val ok = AapClient.unlockWithRoot(this)
+                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLab restarts in a moment" else "Root wasn't granted") }
+                }.start()
+            }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
+        }
+        apc.addView(button("Test headphone detection (20 s)") {
+            toast("Testing for 20 seconds – open the AirPods case next to the phone now")
+            HeadphoneTest.run(this) { r ->
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("🎧 Headphone detection").setMessage(r)
+                        .setPositiveButton("Copy") { _, _ ->
+                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ChargeLab headphones", r))
+                            toast("Copied")
+                        }
+                        .setNegativeButton("OK", null).show()
+                    updateLive()
+                }
+            }
+        }, lp().apply { topMargin = dp(8) })
+        apc.addView(text(
+            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLab shows it too.",
+            11.5f, Pal.DIM
+        ), lp().apply { topMargin = dp(6) })
+        cols.add(apc)
+        return col
+    }
+
     private fun buildStatusBarPage(): View {
         val col = vbox().apply { setPadding(0, dp(4), 0, dp(16)) }
         val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
@@ -1869,10 +1895,26 @@ class MainActivity : Activity() {
         switchRow(show, "Watts", null, prefs.sbWatts) { prefs.sbWatts = it; sbChanged() }
         switchRow(show, "Battery %", "Handy if your status bar hides the percentage", prefs.sbPct) { prefs.sbPct = it; sbChanged() }
         switchRow(show, "Battery temperature", null, prefs.sbTemp) { prefs.sbTemp = it; sbChanged() }
+        switchRow(show, "CPU temperature", null, prefs.sbCpu) { prefs.sbCpu = it; sbChanged() }
         switchRow(show, "Current (A)", null, prefs.sbAmps) { prefs.sbAmps = it; sbChanged() }
         switchRow(show, "Voltage (V)", null, prefs.sbVolts) { prefs.sbVolts = it; sbChanged() }
         switchRow(show, "Time to full", "While charging", prefs.sbTime) { prefs.sbTime = it; sbChanged() }
+        switchRow(show, "Headphones", "Set up in Settings → Headphones", prefs.apOn && prefs.apStatusBar) {
+            prefs.apStatusBar = it
+            if (it && !prefs.apOn) { prefs.apOn = true; requestAirPodsPermission(); if (!Monitor.running) MonitorService.start(this) }
+            sbChanged()
+        }
         cols.add(show)
+
+        val icoCard = card()
+        cardTitle(icoCard, "Icons", "in front of each value")
+        switchRow(icoCard, "${StatusStyle.ICON_WATTS}  Watts", "e.g. ⚡6.6W", prefs.sbIcoWatts) { prefs.sbIcoWatts = it; sbChanged() }
+        switchRow(icoCard, "${StatusStyle.ICON_BATT}  Battery %", "e.g. 🔋85%", prefs.sbIcoPct) { prefs.sbIcoPct = it; sbChanged() }
+        switchRow(icoCard, "${StatusStyle.ICON_TEMP}  Battery temperature", "e.g. 🌡31°", prefs.sbIcoTemp) { prefs.sbIcoTemp = it; sbChanged() }
+        switchRow(icoCard, "${StatusStyle.ICON_CPU}  CPU temperature", "e.g. 🖥46° (off: CPU 46°)", prefs.sbIcoCpu) { prefs.sbIcoCpu = it; sbChanged() }
+        switchRow(icoCard, "${StatusStyle.ICON_TIME}  Time to full", "e.g. ⏳45m", prefs.sbIcoTime) { prefs.sbIcoTime = it; sbChanged() }
+        switchRow(icoCard, "🎧  Headphones", "e.g. 🎧100/90", prefs.sbIcoHead) { prefs.sbIcoHead = it; sbChanged() }
+        cols.add(icoCard)
 
         val beh = card()
         cardTitle(beh, "When to show")

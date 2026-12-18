@@ -34,7 +34,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.3.1 |
+| **Version** | 3.4 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -44,10 +44,10 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.3.1
-- **🎧 AirPods & Beats:** left, right and case from the AirPods' own broadcast (10% steps), scanned the way MaterialPods does it. Option to show just the lower bud (🎧70%).
-- **Other Bluetooth headphones** (Soundcore, Galaxy Buds…): one combined %.
-- **Direct connection (experimental, Advanced):** 1% steps where the phone's Bluetooth allows it (Pixel on Android 16 QPR3, OnePlus/OPPO on Android 16, or with LibrePods' root fix).
+## 🆕 Latest version: 3.4
+- **Status bar icons:** pick which values get a tiny icon – ⚡ watts, 🔋 battery %, 🌡 battery temperature, 🖥 CPU temperature (new), ⏳ time to full, 🎧 headphones.
+- **🎧 Headphones** now have their own settings page.
+- **AirPods & Beats:** left, right and case from the AirPods' broadcast (10% steps), or just the lower bud (🎧70%). Other Bluetooth headphones: one combined %.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

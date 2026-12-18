@@ -1,3 +1,9 @@
+## 3.4 (code 34)
+- 🔋 Status bar text: tiny icons in front of each value – choose them one by one (⚡ watts, 🔋 battery %, 🌡 battery temperature, 🖥 CPU, ⏳ time to full, 🎧 headphones)
+- New status bar value: CPU temperature
+- Headphones can be switched on from the status bar settings too
+- 🎧 Headphones have their own settings page (Settings → Headphone settings ›)
+
 ## 3.3.1 (code 33)
 - 🎧 "Lowest bud only": status bar, bubble and notification show one number – the lower of the two buds (e.g. 🎧70%)
 
