@@ -1,3 +1,7 @@
+## 3.5.1 (code 36)
+- ⚙ Display settings: Status bar text, Floating overlay and Widget & quick tile are now separate menu items
+- Back from "Customise overlay" returns to the Floating overlay page
+
 ## 3.5 (code 35)
 - ⚙ Settings is now a tidy menu – Charging & battery, Display and App – each item opens its own page
 - 🔋 Status bar icons: new black & white style (default) drawn in the text colour – battery with its charge level, battery with thermometer, CPU chip, bolt, hourglass, headphones. Colour emoji still available

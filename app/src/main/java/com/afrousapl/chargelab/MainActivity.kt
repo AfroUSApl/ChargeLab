@@ -327,13 +327,22 @@ class MainActivity : Activity() {
 
     private var backCb: Any? = null
 
+    /** page to return to from the overlay / status bar / headphones pages: a settings sub-page or the menu */
+    private var backToSection = false
+
+    private fun goBack() {
+        val sec = lastSection?.first?.let { t -> sectionCards[t]?.let { t to it } }
+        if (currentTab in 5..7 && backToSection && sec != null) openSection(sec.first, sec.second) else selectTab(4)
+    }
+
     private fun selectTab(i: Int) {
+        if (i in 5..7) backToSection = currentTab == 8
         currentTab = i
         // system Back on the overlay page returns to Settings (predictive back on Android 13+)
         if (Build.VERSION.SDK_INT >= 33) {
             val cb = backCb as? android.window.OnBackInvokedCallback
             if (i >= 5 && cb == null) {
-                val n = android.window.OnBackInvokedCallback { selectTab(4) }
+                val n = android.window.OnBackInvokedCallback { goBack() }
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, n)
                 backCb = n
             } else if (i < 5 && cb != null) {
@@ -1260,10 +1269,9 @@ class MainActivity : Activity() {
         cols.add(ap)
 
         val ov = card()
-        cardTitle(ov, "Overlay, widget & tile")
+        cardTitle(ov, "Floating overlay")
         switchRow(ov, "Floating overlay", "Live watts bubble over other apps", prefs.overlay) { on -> setOverlayOn(on) }
         ov.addView(button("Customise overlay ›", filled = true) { selectTab(5) }, lp().apply { topMargin = dp(4); bottomMargin = dp(6) })
-        ov.addView(button("Status bar text ›") { selectTab(6) }, lp().apply { bottomMargin = dp(6) })
         switchRow(ov, "Overlay only while charging", null, prefs.overlayOnlyCharging) { prefs.overlayOnlyCharging = it }
         overlayStatusTv = text("", 12f, Pal.DIM).apply { setPadding(0, dp(2), 0, dp(6)) }
         ov.addView(overlayStatusTv)
@@ -1272,13 +1280,16 @@ class MainActivity : Activity() {
             if (err == null) toast("Test bubble shown for 6 s – go to your home screen to see it")
             else AlertDialog.Builder(this).setTitle("Overlay failed").setMessage(err).setPositiveButton("OK", null).show()
         }, lp().apply { bottomMargin = dp(6) })
-        divider(ov)
-        ov.addView(text(
+        cols.add(ov)
+
+        val wt = card()
+        cardTitle(wt, "Widget & quick tile")
+        wt.addView(text(
             "Widget: long-press your home screen → Widgets → ChargeLab.\n" +
                 "Quick Settings tile: swipe down → edit (✎) → drag ChargeLab in. Tap the tile to start/stop monitoring, long-press to open the app.",
             13f, Pal.MUTED
-        ), lp().apply { topMargin = dp(8) })
-        cols.add(ov)
+        ), lp().apply { topMargin = dp(4) })
+        cols.add(wt)
 
         val ch = card()
         cardTitle(ch, "Chargers")
@@ -1410,8 +1421,8 @@ class MainActivity : Activity() {
             sec("🔒  Charge control", if (Root.available == true) "Charge limit and more (root ✓)" else "Charge limit and more (needs root)", cc))
         group("Display",
             Triple("📶  Status bar text", "What it shows, icons, position", { selectTab(6) }),
-            Triple("🫧  Overlay bubble", "Floating watts bubble – look and content", { selectTab(5) }),
-            sec("🧩  Overlay, widget & tile", "Turn the bubble on, widget, quick tile", ov),
+            sec("🫧  Floating overlay", "Watts bubble over other apps – on/off, look, test", ov),
+            sec("🧩  Widget & quick tile", "Home screen widget and Quick Settings tile", wt),
             Triple("🎧  Headphones", "AirPods, Beats and other Bluetooth headphones", { selectTab(7) }),
             sec("🎨  Appearance", "Theme, Material You colours", ap))
         group("App",
@@ -1557,7 +1568,7 @@ class MainActivity : Activity() {
         val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
         top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            setOnClickListener { selectTab(4) }
+            setOnClickListener { goBack() }
         })
         top.addView(text("Overlay", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         col.addView(top)
@@ -1733,7 +1744,7 @@ class MainActivity : Activity() {
         val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
         top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            setOnClickListener { selectTab(4) }
+            setOnClickListener { goBack() }
         })
         secTitle = text("", 17f, Pal.TEXT, bold = true)
         top.addView(secTitle, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
@@ -1748,7 +1759,7 @@ class MainActivity : Activity() {
         val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
         top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            setOnClickListener { selectTab(4) }
+            setOnClickListener { goBack() }
         })
         top.addView(text("Headphones", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         col.addView(top)
@@ -1840,7 +1851,7 @@ class MainActivity : Activity() {
         val top = hbox().apply { setPadding(dp(14), dp(2), dp(14), dp(6)) }
         top.addView(text("‹  Settings", 15f, Pal.GREEN, bold = true).apply {
             setPadding(dp(4), dp(8), dp(12), dp(8))
-            setOnClickListener { selectTab(4) }
+            setOnClickListener { goBack() }
         })
         top.addView(text("Status bar text", 17f, Pal.TEXT, bold = true), lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         col.addView(top)
