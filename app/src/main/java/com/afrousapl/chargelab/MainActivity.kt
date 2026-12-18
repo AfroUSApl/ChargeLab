@@ -1431,11 +1431,63 @@ class MainActivity : Activity() {
             sec("⬆  App updates", "Installed ${Updater.currentName(this)}", up),
             sec("⚙  System", "Background running, notification settings", sys))
 
-        col.addView(text("ChargeLab ${appVersion()} · Galaxy Note 20 Ultra & Galaxy Tab A9 · ${android.os.Build.MODEL}", 11f, Pal.DIM).apply {
+        // ---- this device ----
+        val dv = card()
+        cardTitle(dv, "This device", "tap to copy")
+        val info = deviceInfo()
+        for ((k, v) in info) {
+            val row = hbox().apply { setPadding(0, dp(5), 0, dp(5)) }
+            row.addView(text(k, 13.5f, Pal.DIM), lp(0, WRAP, 0.9f))
+            row.addView(text(v, 13.5f, Pal.TEXT).apply { gravity = Gravity.END }, lp(0, WRAP, 1.6f))
+            dv.addView(row)
+        }
+        dv.setOnClickListener {
+            val txt = "ChargeLab ${appVersion()}\n" + info.joinToString("\n") { "${it.first}: ${it.second}" }
+            getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText("ChargeLab device info", txt))
+            toast("Device info copied")
+        }
+        col.addView(dv)
+
+        col.addView(text("ChargeLab ${appVersion()}", 11f, Pal.DIM).apply {
             gravity = Gravity.CENTER
         }, lp().apply { topMargin = dp(10) })
         return col
     }
+
+    private fun sysProp(key: String): String = try {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as? String ?: ""
+    } catch (_: Throwable) { "" }
+
+    /** Useful facts about the phone ChargeLab runs on, for the Settings page and bug reports. */
+    private fun deviceInfo(): List<Pair<String, String>> {
+        val b = android.os.Build.BRAND.replaceFirstChar { it.uppercase() }
+        val name = try { Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) } catch (_: Exception) { null }
+        val out = ArrayList<Pair<String, String>>()
+        out.add("Device" to (name?.takeIf { it.isNotBlank() } ?: "$b ${android.os.Build.MODEL}"))
+        out.add("Model" to "${android.os.Build.MODEL} (${android.os.Build.DEVICE})")
+        // One UI version: ro.build.version.oneui = 50100 → 5.1
+        val oneui = sysProp("ro.build.version.oneui").toIntOrNull()?.let { v ->
+            val maj = v / 10000; val min = v / 100 % 100; val pt = v % 100
+            "One UI $maj.$min" + (if (pt > 0) ".$pt" else "")
+        }
+        out.add("Android" to "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})" + (oneui?.let { " · $it" } ?: ""))
+        val patch = android.os.Build.VERSION.SECURITY_PATCH
+        if (patch.isNotBlank()) out.add("Security patch" to try {
+            SimpleDateFormat("d MMM yyyy", Locale.UK).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(patch)!!)
+        } catch (_: Exception) { patch })
+        val soc = if (android.os.Build.VERSION.SDK_INT >= 31)
+            listOf(android.os.Build.SOC_MANUFACTURER, android.os.Build.SOC_MODEL).filter { it.isNotBlank() && it != "unknown" }.joinToString(" ")
+        else ""
+        out.add("Chipset" to soc.ifBlank { android.os.Build.HARDWARE })
+        val design = if (prefs.designMah > 0) prefs.designMah else modelDesignMah()
+        if (design > 0) out.add("Battery (design)" to "${String.format(Locale.UK, "%,d", design).replace(',', ' ')} mAh")
+        val rootTxt = when (Root.available) { true -> "Yes ✓"; false -> "No"; else -> "Not checked" }
+        out.add("Root" to rootTxt)
+        out.add("Build" to android.os.Build.DISPLAY)
+        return out
+    }
+
 
     @SuppressLint("BatteryLife")
     private fun askIgnoreBatteryOpt() {

@@ -1,3 +1,6 @@
+## 3.6.2 (code 40)
+- ⚙ Settings: new "This device" card – device name, model, Android & One UI version, security patch, chipset, battery design capacity, root – tap to copy (handy for bug reports)
+
 ## 3.6.1 (code 39)
 - 🔒 The ChargeLab widget now tells Android it can be placed on the lock screen too (Android 16 lock screen widgets, Good Lock LockStar)
 
