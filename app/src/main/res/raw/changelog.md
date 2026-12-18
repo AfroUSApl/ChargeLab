@@ -1,3 +1,8 @@
+## 3.2.1 (code 27)
+- 🎧 AirPods direct connection no longer needs root: ChargeLab now lifts Android's block for itself
+- "Unlock with root" button now shows on rooted phones even before root was first used
+- Detection test shows which connection method worked
+
 ## 3.2 (code 26)
 - 🎧 AirPods & Beats – direct connection (experimental): left, right and case in 1% steps, read over the AirPods' own connection like MaterialPods; keeps updating while you listen
 - Rooted phones: "Unlock direct connection with root" if Android blocks it

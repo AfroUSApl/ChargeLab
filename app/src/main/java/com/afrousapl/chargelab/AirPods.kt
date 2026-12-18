@@ -401,7 +401,7 @@ object HeadphoneTest {
         sb.append("Nearby devices – connect: ").append(if (Headsets.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
         sb.append("Location permission: ").append(if (AirPods.hasLocation(ctx)) "allowed ✓" else "not allowed (only needed for broadcast scanning)")
             .append(if (AirPods.hasLocation(ctx) && !AirPods.hasBackgroundLocation(ctx)) " · while app is open only" else "").append("\n")
-        sb.append("Direct connection: ").append(AapClient.state).append("\n")
+        sb.append("Direct connection: ").append(AapClient.state).append(if (AapClient.via.isNotEmpty()) " (via ${AapClient.via})" else "").append("\n")
         if (AapClient.lastPacket.isNotEmpty()) sb.append("  last packet: ").append(AapClient.lastPacket).append("\n")
         sb.append("Location services: ").append(if (locOn) "on" else "off (some phones then hide Bluetooth scans)").append("\n\n")
 
@@ -505,11 +505,36 @@ object AapClient {
         thread = null
     }
 
+    @Volatile private var exempted = false
+    @Volatile var via = ""
+
+    /** Lift Android's hidden-API block for this app only (LSPosed HiddenApiBypass, no root needed). */
+    private fun exempt() {
+        if (exempted) return
+        exempted = true
+        try {
+            val c = Class.forName("org.lsposed.hiddenapibypass.HiddenApiBypass")
+            c.getMethod("addHiddenApiExemptions", Array<String>::class.java).invoke(null, arrayOf("L") as Any)
+        } catch (_: Throwable) {}
+    }
+
     private fun open(dev: android.bluetooth.BluetoothDevice): android.bluetooth.BluetoothSocket? {
+        exempt()
+        // plain L2CAP socket through BluetoothSocket's own constructor (type 3 = L2CAP)
+        try {
+            val k = android.bluetooth.BluetoothSocket::class.java
+            val ctor = k.declaredConstructors.firstOrNull { it.parameterTypes.size == 7 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
+            if (ctor != null) {
+                ctor.isAccessible = true
+                val s = ctor.newInstance(3, -1, false, false, dev, PSM, null) as android.bluetooth.BluetoothSocket
+                blocked = false; via = "socket"
+                return s
+            }
+        } catch (_: Throwable) {}
         for (name in listOf("createInsecureL2capSocket", "createL2capSocket")) {
             try {
                 val m = dev.javaClass.getMethod(name, Int::class.javaPrimitiveType)
-                blocked = false
+                blocked = false; via = name
                 return m.invoke(dev, PSM) as android.bluetooth.BluetoothSocket
             } catch (_: NoSuchMethodException) {
             } catch (e: java.lang.reflect.InvocationTargetException) {

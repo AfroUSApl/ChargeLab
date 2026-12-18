@@ -1169,10 +1169,12 @@ class MainActivity : Activity() {
             if (it) requestAirPodsPermission()
             updateLive()
         }
-        if (AapClient.blocked && Root.available == true) {
+        if (AapClient.blocked && Root.available != false) {
             apc.addView(button("Unlock direct connection with root") {
-                if (AapClient.unlockWithRoot(this)) toast("Unlocked – ChargeLab restarts in a moment")
-                else toast("Root command failed")
+                Thread {
+                    val ok = AapClient.unlockWithRoot(this)
+                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLab restarts in a moment" else "Root wasn't granted") }
+                }.start()
             }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
         }
         switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
