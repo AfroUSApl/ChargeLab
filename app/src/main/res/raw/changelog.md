@@ -1,3 +1,6 @@
+## 3.6.1 (code 39)
+- 🔒 The ChargeLab widget now tells Android it can be placed on the lock screen too (Android 16 lock screen widgets, Good Lock LockStar)
+
 ## 3.6 (code 38)
 - 🌙 Smart overnight charging: new Bedtime (default 22:00) – the plan only runs from bedtime until your alarm or ready-by time, so daytime and evening charging stay normal
 - Daytime alarms no longer start the overnight plan
