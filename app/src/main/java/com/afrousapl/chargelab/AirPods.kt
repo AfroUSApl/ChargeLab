@@ -430,6 +430,10 @@ object HeadphoneTest {
         sb.append("Location services: ").append(if (locOn) "on" else "off (some phones then hide Bluetooth scans)").append("\n\n")
 
         Headsets.start(ctx)   // connect to the headset profiles now; read them at the end
+        Headsets.refresh(ctx)
+        val pr = Prefs(ctx)
+        val apDev0 = Headsets.appleDevice()
+        if (pr.apOn && pr.apDirect && apDev0 != null) AapClient.update(true, apDev0)   // runs during the scan
 
         if (adapter?.isEnabled != true || !AirPods.hasPermission(ctx)) { done(sb.toString()); return }
         val scanner = adapter.bluetoothLeScanner ?: run { sb.append("Bluetooth LE scanner not available"); done(sb.toString()); return }
@@ -471,10 +475,11 @@ object HeadphoneTest {
             sb.append("  Paired AirPods/Beats: ").append(Headsets.pairedApple(ctx).joinToString().ifEmpty { "none" }).append("\n")
             val apDev = Headsets.appleDevice()
             sb.append("  AirPods connected now: ").append(apDev?.let { d -> try { d.name } catch (_: SecurityException) { null } ?: "yes" } ?: "no").append("\n")
-            val pr = Prefs(ctx)
             if (pr.apOn && pr.apDirect && apDev != null) {
                 AapClient.update(true, apDev)
                 sb.append("  Direct connection now: ").append(AapClient.state).append("\n")
+                AapClient.log().forEach { sb.append("    ").append(it).append("\n") }
+                if (AapClient.lastPacket.isNotEmpty()) sb.append("    last packet: ").append(AapClient.lastPacket).append("\n")
             }
             sb.append("  Connected headphones reporting a %: ")
             sb.append(if (Headsets.devices.isEmpty()) "none" else Headsets.devices.joinToString { "${it.name} ${it.level}%" }).append("\n")
@@ -510,6 +515,22 @@ object AapClient {
     @Volatile var lastPacket = ""
     /** true when Android refused the hidden Bluetooth call (root can unlock it) */
     @Volatile var blocked = false
+    private val events = ArrayDeque<String>()
+    private var lastState = ""
+    private var misses = 0
+
+    /** last few connection events, for the detection test */
+    fun log(): List<String> = synchronized(events) { events.toList() }
+
+    private fun note(msg: String) {
+        synchronized(events) {
+            if (msg == lastState) return
+            lastState = msg
+            val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date())
+            events.addLast("$t $msg")
+            while (events.size > 8) events.removeFirst()
+        }
+    }
     @Volatile private var want = false
     @Volatile private var device: android.bluetooth.BluetoothDevice? = null
     private var thread: Thread? = null
@@ -517,12 +538,19 @@ object AapClient {
 
     /** Called every reading: keep a session to the connected AirPods while enabled. */
     fun update(enabled: Boolean, dev: android.bluetooth.BluetoothDevice?) {
-        val shouldRun = enabled && dev != null
-        if (!shouldRun) {
+        if (!enabled) {
             if (want) stop()
-            state = if (!enabled) "Off" else "Waiting for AirPods to connect"
+            state = "Off"; misses = 0
             return
         }
+        if (dev == null) {
+            // the audio profiles can briefly miss the AirPods; only give up after ~30 s
+            if (want && thread?.isAlive == true && ++misses < 3) return
+            if (want) { stop(); note("AirPods disconnected") }
+            state = "Waiting for AirPods to connect"
+            return
+        }
+        misses = 0
         if (thread?.isAlive == true && device?.address == dev!!.address) return
         stop()
         want = true
@@ -582,16 +610,16 @@ object AapClient {
         var backoff = 3000L
         while (want) {
             try {
-                state = "Connecting…"
+                state = "Connecting…"; note("Connecting via " + (if (via.isEmpty()) "?" else via))
                 val s = open(dev)
                 if (s == null) {
-                    state = "Blocked by Android – use 'Unlock with root'"
+                    state = "Blocked by Android – use 'Unlock with root'"; note(state)
                     Thread.sleep(60_000)
                     continue
                 }
                 socket = s
                 s.connect()
-                state = "Connected ✓"
+                state = "Connected ✓"; note("Connected (via $via) – asking for battery")
                 backoff = 3000L
                 val out = s.outputStream
                 val inp = s.inputStream
@@ -604,13 +632,13 @@ object AapClient {
                     if (n < 0) break
                     handle(buf, n)
                 }
-                state = "Connection closed"
+                state = "Connection closed"; note(state)
             } catch (_: InterruptedException) {
                 break
             } catch (e: SecurityException) {
-                state = "Needs 'Nearby devices' permission"
+                state = "Needs 'Nearby devices' permission"; note(state)
             } catch (e: Exception) {
-                state = "Not connected: ${e.message ?: e.javaClass.simpleName}"
+                state = "Not connected: ${e.javaClass.simpleName}: ${e.message ?: ""}"; note(state)
             }
             try { socket?.close() } catch (_: Exception) {}
             socket = null

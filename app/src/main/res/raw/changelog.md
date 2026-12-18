@@ -1,3 +1,7 @@
+## 3.2.3 (code 29)
+- 🎧 Direct connection keeps going when Android's audio list briefly misses the AirPods
+- Detection test starts the direct connection at the beginning and lists what happened (connect, errors, packets)
+
 ## 3.2.2 (code 28)
 - 🎧 Finds your AirPods even when Android's audio profiles don't list them yet (checks paired AirPods with a live link)
 - Detection test shows connected audio devices, paired AirPods and starts the direct connection straight away
