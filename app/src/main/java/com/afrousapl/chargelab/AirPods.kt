@@ -528,7 +528,7 @@ object AapClient {
             lastState = msg
             val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date())
             events.addLast("$t $msg")
-            while (events.size > 8) events.removeFirst()
+            while (events.size > 12) events.removeFirst()
         }
     }
     @Volatile private var want = false
@@ -579,48 +579,65 @@ object AapClient {
         } catch (_: Throwable) {}
     }
 
+    private val METHODS = listOf("createInsecureL2capSocket", "createL2capSocket", "socket")
+    private var attempt = 0
+
+    /** One socket per attempt, rotating through the ways Android can make an L2CAP socket. */
     private fun open(dev: android.bluetooth.BluetoothDevice): android.bluetooth.BluetoothSocket? {
         exempt()
-        // plain L2CAP socket through BluetoothSocket's own constructor (type 3 = L2CAP)
-        try {
-            val k = android.bluetooth.BluetoothSocket::class.java
-            val ctor = k.declaredConstructors.firstOrNull { it.parameterTypes.size == 7 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
-            if (ctor != null) {
-                ctor.isAccessible = true
-                val s = ctor.newInstance(3, -1, false, false, dev, PSM, null) as android.bluetooth.BluetoothSocket
-                blocked = false; via = "socket"
-                return s
-            }
-        } catch (_: Throwable) {}
-        for (name in listOf("createInsecureL2capSocket", "createL2capSocket")) {
+        var anyFound = false
+        for (k in METHODS.indices) {
+            val name = METHODS[(attempt + k) % METHODS.size]
             try {
-                val m = dev.javaClass.getMethod(name, Int::class.javaPrimitiveType)
-                blocked = false; via = name
-                return m.invoke(dev, PSM) as android.bluetooth.BluetoothSocket
+                val s: android.bluetooth.BluetoothSocket? = if (name == "socket") {
+                    // BluetoothSocket's own constructor, type 3 = L2CAP
+                    val ctor = android.bluetooth.BluetoothSocket::class.java.declaredConstructors
+                        .firstOrNull { it.parameterTypes.size == 7 && it.parameterTypes[0] == Int::class.javaPrimitiveType }
+                    ctor?.let { it.isAccessible = true; it.newInstance(3, -1, false, false, dev, PSM, null) as android.bluetooth.BluetoothSocket }
+                } else {
+                    dev.javaClass.getMethod(name, Int::class.javaPrimitiveType).invoke(dev, PSM) as android.bluetooth.BluetoothSocket
+                }
+                if (s != null) {
+                    anyFound = true
+                    attempt = (attempt + k + 1) % METHODS.size   // next attempt starts with the next method
+                    blocked = false; via = name
+                    return s
+                }
             } catch (_: NoSuchMethodException) {
             } catch (e: java.lang.reflect.InvocationTargetException) {
-                throw (e.cause as? java.io.IOException) ?: java.io.IOException(e.cause?.message ?: "socket error")
+                anyFound = true
+                note("$name: ${e.cause?.javaClass?.simpleName}: ${e.cause?.message ?: ""}")
+            } catch (e: Throwable) {
+                note("$name: ${e.javaClass.simpleName}")
             }
         }
-        blocked = true
+        blocked = !anyFound
         return null
     }
 
+
     private fun loop(dev: android.bluetooth.BluetoothDevice) {
-        var backoff = 3000L
+        var backoff = 2000L
+        var tries = 0
         while (want) {
             try {
-                state = "Connecting…"; note("Connecting via " + (if (via.isEmpty()) "?" else via))
+                state = "Connecting…"
                 val s = open(dev)
                 if (s == null) {
-                    state = "Blocked by Android – use 'Unlock with root'"; note(state)
-                    Thread.sleep(60_000)
+                    if (blocked) { state = "Blocked by Android – use 'Unlock with root'"; note(state) }
+                    else state = "Could not open a socket"
+                    Thread.sleep(if (blocked) 60_000 else backoff)
                     continue
                 }
                 socket = s
+                note("Connecting via $via")
+                val dog = Thread {
+                    try { Thread.sleep(7_000); if (!s.isConnected) { note("$via: no answer in 7 s"); s.close() } } catch (_: Exception) {}
+                }.apply { isDaemon = true; start() }
                 s.connect()
+                dog.interrupt()
                 state = "Connected ✓"; note("Connected (via $via) – asking for battery")
-                backoff = 3000L
+                backoff = 2000L; tries = 0
                 val out = s.outputStream
                 val inp = s.inputStream
                 out.write(HANDSHAKE); out.flush(); Thread.sleep(250)
@@ -644,7 +661,7 @@ object AapClient {
             socket = null
             if (!want) break
             try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
-            backoff = minOf(backoff * 2, 60_000L)
+            if (++tries >= METHODS.size) backoff = minOf(backoff * 2, 60_000L)   // try each method quickly first
         }
     }
 

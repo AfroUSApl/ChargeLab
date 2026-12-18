@@ -1,3 +1,7 @@
+## 3.2.4 (code 30)
+- 🎧 Direct connection tries each of Android's three ways to open the AirPods link, gives up on a silent one after 7 s and moves to the next
+- Detection test logs every attempt
+
 ## 3.2.3 (code 29)
 - 🎧 Direct connection keeps going when Android's audio list briefly misses the AirPods
 - Detection test starts the direct connection at the beginning and lists what happened (connect, errors, packets)
