@@ -27,6 +27,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Decode signing key
         env:
@@ -45,7 +46,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # retry once if a download server is busy (e.g. HTTP 429 from Maven Central)
+          ./gradlew --no-daemon assembleRelease || (sleep 60 && ./gradlew --no-daemon assembleRelease)
 
       - name: Check APK is signed with the release key
         run: |
