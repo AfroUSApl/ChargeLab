@@ -433,7 +433,7 @@ object HeadphoneTest {
         Headsets.refresh(ctx)
         val pr = Prefs(ctx)
         val apDev0 = Headsets.appleDevice()
-        if (pr.apOn && pr.apDirect && apDev0 != null) AapClient.update(true, apDev0)   // runs during the scan
+        if (pr.apOn && pr.apDirect && apDev0 != null) { AapClient.retry(); AapClient.update(true, apDev0) }   // runs during the scan
 
         if (adapter?.isEnabled != true || !AirPods.hasPermission(ctx)) { done(sb.toString()); return }
         val scanner = adapter.bluetoothLeScanner ?: run { sb.append("Bluetooth LE scanner not available"); done(sb.toString()); return }
@@ -532,6 +532,10 @@ object AapClient {
         }
     }
     @Volatile private var want = false
+    @Volatile private var gaveUpFor: String? = null
+
+    /** Forget an earlier give-up (detection test, or the AirPods reconnecting). */
+    fun retry() { gaveUpFor = null }
     @Volatile private var device: android.bluetooth.BluetoothDevice? = null
     private var thread: Thread? = null
     @Volatile private var socket: android.bluetooth.BluetoothSocket? = null
@@ -547,10 +551,12 @@ object AapClient {
             // the audio profiles can briefly miss the AirPods; only give up after ~30 s
             if (want && thread?.isAlive == true && ++misses < 3) return
             if (want) { stop(); note("AirPods disconnected") }
+            gaveUpFor = null
             state = "Waiting for AirPods to connect"
             return
         }
         misses = 0
+        if (gaveUpFor == dev.address) return
         if (thread?.isAlive == true && device?.address == dev!!.address) return
         stop()
         want = true
@@ -619,6 +625,7 @@ object AapClient {
     private fun loop(dev: android.bluetooth.BluetoothDevice) {
         var backoff = 2000L
         var tries = 0
+        var everConnected = false
         while (want) {
             try {
                 state = "Connecting…"
@@ -636,6 +643,7 @@ object AapClient {
                 }.apply { isDaemon = true; start() }
                 s.connect()
                 dog.interrupt()
+                everConnected = true
                 state = "Connected ✓"; note("Connected (via $via) – asking for battery")
                 backoff = 2000L; tries = 0
                 val out = s.outputStream
@@ -655,12 +663,20 @@ object AapClient {
             } catch (e: SecurityException) {
                 state = "Needs 'Nearby devices' permission"; note(state)
             } catch (e: Exception) {
-                state = "Not connected: ${e.javaClass.simpleName}: ${e.message ?: ""}"; note(state)
+                state = "Not connected – retrying"; note("Not connected: ${e.javaClass.simpleName}: ${e.message ?: ""}")
             }
             try { socket?.close() } catch (_: Exception) {}
             socket = null
             if (!want) break
             try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
+            if (tries + 1 >= METHODS.size * 2 && !everConnected) {
+                // every method failed twice: this phone's Bluetooth won't open the link – stop until the AirPods reconnect
+                gaveUpFor = dev.address
+                state = "Phone refuses the link"
+                note("Gave up after ${tries + 1} tries – retries when the AirPods reconnect")
+                want = false
+                break
+            }
             if (++tries >= METHODS.size) backoff = minOf(backoff * 2, 60_000L)   // try each method quickly first
         }
     }

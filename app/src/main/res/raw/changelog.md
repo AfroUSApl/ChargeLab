@@ -1,3 +1,7 @@
+## 3.2.5 (code 31)
+- 🎧 Direct connection stops retrying after two failed rounds (tries again when the AirPods reconnect or you run the detection test) – no endless attempts in the background
+- AirPods card status stays on one line; full details are in the detection test
+
 ## 3.2.4 (code 30)
 - 🎧 Direct connection tries each of Android's three ways to open the AirPods link, gives up on a silent one after 7 s and moves to the next
 - Detection test logs every attempt

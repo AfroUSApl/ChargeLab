@@ -454,7 +454,7 @@ class MainActivity : Activity() {
         val ac = card()
         val head = hbox()
         apTitle = text("🎧 AIRPODS", 11f, Pal.DIM).apply { letterSpacing = 0.12f }
-        apSub = text("", 11f, Pal.DIM)
+        apSub = text("", 11f, Pal.DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         head.addView(apTitle, lp(0, WRAP, 1f)); head.addView(apSub)
         ac.addView(head, lp().apply { bottomMargin = dp(8) })
         val ar = hbox()
