@@ -147,9 +147,17 @@ object AirPods {
     }
 
     fun hasPermission(ctx: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= 31)
-            ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        else ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        (Build.VERSION.SDK_INT < 31 ||
+            ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) &&
+            hasLocation(ctx)
+
+    /** Android only passes all Bluetooth broadcasts to apps that may use location. */
+    fun hasLocation(ctx: Context): Boolean =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun hasBackgroundLocation(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 29 ||
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 }
 
 /** Low-power, filtered BLE scan for Apple proximity-pairing packets. Runs inside MonitorService. */
@@ -197,7 +205,7 @@ class AirPodsScanner(private val ctx: Context) {
 
     private fun start() {
         try {
-            if (!AirPods.hasPermission(ctx)) { state = "Needs 'Nearby devices' permission"; return }
+            if (!AirPods.hasPermission(ctx)) { state = "Needs 'Nearby devices' + Location permission"; return }
             val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter == null || !adapter.isEnabled) { state = "Bluetooth is off"; return }
             val scanner = adapter.bluetoothLeScanner ?: run { state = "Bluetooth LE not available"; return }
@@ -358,6 +366,8 @@ object HeadphoneTest {
         sb.append("Bluetooth: ").append(if (adapter?.isEnabled == true) "on ✓" else "OFF ✗").append("\n")
         sb.append("Nearby devices – scan: ").append(if (AirPods.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
         sb.append("Nearby devices – connect: ").append(if (Headsets.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
+        sb.append("Location permission: ").append(if (AirPods.hasLocation(ctx)) "allowed ✓" else "NOT allowed ✗ (needed for AirPods)")
+            .append(if (AirPods.hasLocation(ctx) && !AirPods.hasBackgroundLocation(ctx)) " · while app is open only" else "").append("\n")
         sb.append("Location services: ").append(if (locOn) "on" else "off (some phones then hide Bluetooth scans)").append("\n\n")
 
         Headsets.start(ctx)   // connect to the headset profiles now; read them at the end

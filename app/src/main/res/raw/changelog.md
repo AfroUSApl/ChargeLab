@@ -1,3 +1,8 @@
+## 3.1.4 (code 25)
+- AirPods: Bluetooth scanning now works like MaterialPods / PodsBattery – with Location permission Android passes all AirPods broadcasts to ChargeLab (your location is never read, stored or sent)
+- Button to allow AirPods updates in the background
+- Detection test shows the Location permission state
+
 ## 3.1.3 (code 24)
 - AirPods: the battery message is now found anywhere in Apple's broadcast (it isn't always the first part)
 - Detection test lists the types of Apple signals received, to pin down any remaining problem

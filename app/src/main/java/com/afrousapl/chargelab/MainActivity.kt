@@ -103,6 +103,7 @@ class MainActivity : Activity() {
 
     private val listener: () -> Unit = { updateLive() }
     private var hadSession = false
+    private var askedApPerm = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,7 +157,10 @@ class MainActivity : Activity() {
         Monitor.addListener(listener)
         applyScreenOn()
         // headphones were turned on in an older version → ask for anything still missing
-        if (prefs.apOn && (!AirPods.hasPermission(this) || !Headsets.hasPermission(this))) requestAirPodsPermission()
+        if (prefs.apOn && !askedApPerm && (!AirPods.hasPermission(this) || !Headsets.hasPermission(this))) {
+            askedApPerm = true
+            requestAirPodsPermission()
+        }
         updateLive()
         if (currentTab == 1) loadHistory()
     }
@@ -1183,6 +1187,14 @@ class MainActivity : Activity() {
         cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
             prefs.apAlertPct = it
         }
+        apc.addView(button("Allow AirPods updates in the background") {
+            if (!AirPods.hasLocation(this)) { requestAirPodsPermission(); return@button }
+            toast("Permissions → Location → Allow all the time")
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }, lp().apply { topMargin = dp(8) })
         apc.addView(button("Test headphone detection (20 s)") {
             toast("Testing for 20 seconds – open the AirPods case next to the phone now")
             HeadphoneTest.run(this) { r ->
@@ -1496,10 +1508,23 @@ class MainActivity : Activity() {
     }
 
     private fun requestAirPodsPermission() {
-        val perms = if (Build.VERSION.SDK_INT >= 31)
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (!AirPods.hasPermission(this) || !Headsets.hasPermission(this)) requestPermissions(perms, 7)
+        val need = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.BLUETOOTH_SCAN)
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        if (!AirPods.hasLocation(this)) { need.add(Manifest.permission.ACCESS_FINE_LOCATION); need.add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        if (need.isEmpty()) return
+        if (need.contains(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            AlertDialog.Builder(this)
+                .setTitle("Location permission for AirPods")
+                .setMessage("Android only passes the AirPods' battery broadcast to apps that have Location permission (MaterialPods and PodsBattery ask for it too).\n\n" +
+                    "ChargeLab never reads, stores or sends your location – it only listens for your headphones.\n\n" +
+                    "Choose \"Precise\" and \"While using the app\". For updates in the background, later allow \"All the time\" in ChargeLab's app settings.")
+                .setPositiveButton("Continue") { _, _ -> requestPermissions(need.toTypedArray(), 7) }
+                .setNegativeButton("Not now", null)
+                .show()
+        } else requestPermissions(need.toTypedArray(), 7)
     }
 
     // ---- overlay customisation page ----
