@@ -192,6 +192,7 @@ class MonitorService : Service() {
         overlay?.hide()
         statusText?.hide()
         airpods?.stop()
+        AapClient.stop()
         Headsets.stop(this)
         StatusText.status = "Monitor service not running"
         Overlay.status = "Monitor service not running"
@@ -256,6 +257,7 @@ class MonitorService : Service() {
             }
         } else if (Headsets.devices.isNotEmpty()) Headsets.stop(this)
         AirPods.updateAllowed(prefs.apModel, Headsets.connectedNames)
+        AapClient.update(prefs.apOn && prefs.apDirect, Headsets.appleDevice())
         Monitor.airpodsState = airpods?.state ?: ""
         checkAirPods()
         overlay?.update(s, Monitor.smoothW)

@@ -34,22 +34,20 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.1.4 |
+| **Version** | 3.2 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
 | **Requires** | Android 10 – 16 (targets Android 16) · root (Magisk) optional |
-| **Permissions** | Notifications, run at boot, foreground service, ignore battery optimisation; optional: display over other apps (overlay / status bar text), nearby devices + location (AirPods – Android requires location for Bluetooth scans; it's never read or stored), accessibility (smart placement) |
+| **Permissions** | Notifications, run at boot, foreground service, ignore battery optimisation; optional: display over other apps (overlay / status bar text), nearby devices (headphones; Location only for the optional broadcast scanning – never read or stored), accessibility (smart placement) |
 | **Internet** | Only to check the update address **you** set (Settings → App updates). Nothing is collected or sent. |
 
 ---
 
-## 🆕 Latest version: 3.1
-- **🎧 Headphone battery:**
-  - **AirPods & Beats:** left, right and case %, from their own Bluetooth broadcast
-  - **Other Bluetooth headphones** (Soundcore, Galaxy Buds, Sony…): the one combined % they report to the phone
-
-  It's shown on the Live tab, and optionally in the status bar text, overlay and notification, with a low-battery alert. No root needed.
+## 🆕 Latest version: 3.2
+- **🎧 AirPods & Beats, direct connection (experimental):** left, right and case in **1% steps**, read over the AirPods' own Bluetooth connection, the way an iPhone or MaterialPods does it. It keeps updating while you listen. Rooted phones can unlock it if Android blocks it.
+- **Other Bluetooth headphones** (Soundcore, Galaxy Buds…): one combined %.
+- **Broadcast scanning** is now an advanced option, off by default, so Location permission is only needed if you turn it on.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

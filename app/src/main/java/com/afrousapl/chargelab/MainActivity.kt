@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         Monitor.addListener(listener)
         applyScreenOn()
         // headphones were turned on in an older version → ask for anything still missing
-        if (prefs.apOn && !askedApPerm && (!AirPods.hasPermission(this) || !Headsets.hasPermission(this))) {
+        if (prefs.apOn && !askedApPerm && ((prefs.apApple && !AirPods.hasPermission(this)) || !Headsets.hasPermission(this))) {
             askedApPerm = true
             requestAirPodsPermission()
         }
@@ -1164,13 +1164,16 @@ class MainActivity : Activity() {
             }
             updateLive()
         }
-        switchRow(apc, "AirPods & Beats", "Left, right and case, from their own Bluetooth broadcast", prefs.apApple) { prefs.apApple = it; updateLive() }
-        cycleRow(apc, "My AirPods", "Auto = matches your connected AirPods' name; others nearby are ignored",
-            AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
-            prefs.apModel = it
-            AirPods.updateAllowed(it, Headsets.connectedNames)
-            AirPods.lastSeen = 0L; AirPods.left = -1; AirPods.right = -1; AirPods.case = -1
+        switchRow(apc, "AirPods & Beats – direct", "Left, right and case in 1% steps, read over the AirPods' own connection (like MaterialPods). Works while they're connected.", prefs.apDirect) {
+            prefs.apDirect = it
+            if (it) requestAirPodsPermission()
             updateLive()
+        }
+        if (AapClient.blocked && Root.available == true) {
+            apc.addView(button("Unlock direct connection with root") {
+                if (AapClient.unlockWithRoot(this)) toast("Unlocked – ChargeLab restarts in a moment")
+                else toast("Root command failed")
+            }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
         }
         switchRow(apc, "Other Bluetooth headphones", "Soundcore, Galaxy Buds, Sony… – one combined %, as in the phone's Bluetooth settings", prefs.apOther) {
             prefs.apOther = it
@@ -1187,14 +1190,19 @@ class MainActivity : Activity() {
         cycleRow(apc, "Alert at", "When a bud (not charging) drops to", listOf(10, 20, 30, 40, 50), { prefs.apAlertPct }, { "$it%" }) {
             prefs.apAlertPct = it
         }
-        apc.addView(button("Allow AirPods updates in the background") {
-            if (!AirPods.hasLocation(this)) { requestAirPodsPermission(); return@button }
-            toast("Permissions → Location → Allow all the time")
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-            } catch (_: Exception) {
-            }
-        }, lp().apply { topMargin = dp(8) })
+        divider(apc)
+        apc.addView(text("ADVANCED", 11f, Pal.DIM).apply { letterSpacing = 0.12f; setPadding(0, dp(10), 0, 0) })
+        switchRow(apc, "Broadcast scanning", "Extra method for AirPods that broadcast their battery (10% steps). Needs Location permission. Off unless you need it.", prefs.apApple) {
+            prefs.apApple = it
+            if (it) requestAirPodsPermission()
+            updateLive()
+        }
+        cycleRow(apc, "My AirPods", "For broadcast scanning: Auto matches your connected AirPods; others nearby are ignored",
+            AirPods.CHOICES, { prefs.apModel }, { AirPods.choiceLabel(it) }) {
+            prefs.apModel = it
+            AirPods.updateAllowed(it, Headsets.connectedNames)
+            updateLive()
+        }
         apc.addView(button("Test headphone detection (20 s)") {
             toast("Testing for 20 seconds – open the AirPods case next to the phone now")
             HeadphoneTest.run(this) { r ->
@@ -1477,28 +1485,31 @@ class MainActivity : Activity() {
                 box.addView(r)
             }
         }
-        val appleSeen = prefs.apApple && AirPods.lastSeen > 0L
-        apRow?.visibility = if (prefs.apApple && (appleSeen || others.isEmpty())) View.VISIBLE else View.GONE
+        val appleOn = prefs.apDirect || prefs.apApple
+        val appleSeen = appleOn && AirPods.lastSeen > 0L
+        apRow?.visibility = if (appleOn && (appleSeen || others.isEmpty())) View.VISIBLE else View.GONE
         if (!appleSeen && others.isNotEmpty()) {
             apTitle?.text = "🎧 HEADPHONES"
             apSub?.text = "connected"
             return
         }
-        if (!prefs.apApple) {
+        if (!appleOn) {
             apTitle?.text = "🎧 HEADPHONES"
             apSub?.text = if (others.isEmpty()) "none connected" else "connected"
             return
         }
         if (AirPods.lastSeen == 0L) {
             apTitle?.text = "🎧 AIRPODS"
-            apSub?.text = Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") }
+            apSub?.text = if (prefs.apDirect) AapClient.state
+            else Monitor.airpodsState.takeIf { it.isNotBlank() && !it.startsWith("Listening") }
                 ?: "open the case near the phone · ${AirPodsScanner.seen} signals"
             v(apL, -1, false); v(apR, -1, false); v(apC, -1, false)
             return
         }
         val ago = (System.currentTimeMillis() - AirPods.lastSeen) / 1000
         apTitle?.text = "🎧 " + AirPods.model.uppercase()
-        apSub?.text = if (ago < 15) "live" else if (ago < 120) "${ago}s ago" else "${ago / 60} min ago"
+        apSub?.text = (if (ago < 15 || (AirPods.source == "direct" && AirPods.fresh)) "live" else if (ago < 120) "${ago}s ago" else "${ago / 60} min ago") +
+            (if (AirPods.source == "direct") " · direct" else "")
         v(apL, AirPods.left, AirPods.chargingL)
         v(apR, AirPods.right, AirPods.chargingR)
         v(apC, AirPods.case, AirPods.chargingCase)
@@ -1513,7 +1524,7 @@ class MainActivity : Activity() {
             if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.BLUETOOTH_SCAN)
             if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.BLUETOOTH_CONNECT)
         }
-        if (!AirPods.hasLocation(this)) { need.add(Manifest.permission.ACCESS_FINE_LOCATION); need.add(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        if (prefs.apApple && !AirPods.hasLocation(this)) { need.add(Manifest.permission.ACCESS_FINE_LOCATION); need.add(Manifest.permission.ACCESS_COARSE_LOCATION) }
         if (need.isEmpty()) return
         if (need.contains(Manifest.permission.ACCESS_FINE_LOCATION)) {
             AlertDialog.Builder(this)

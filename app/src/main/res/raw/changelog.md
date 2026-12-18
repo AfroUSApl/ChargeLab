@@ -1,3 +1,9 @@
+## 3.2 (code 26)
+- 🎧 AirPods & Beats – direct connection (experimental): left, right and case in 1% steps, read over the AirPods' own connection like MaterialPods; keeps updating while you listen
+- Rooted phones: "Unlock direct connection with root" if Android blocks it
+- Broadcast scanning is now an Advanced option, off by default – Location permission is only asked for if you turn it on
+- Detection test shows the direct connection state and last packet
+
 ## 3.1.4 (code 25)
 - AirPods: Bluetooth scanning now works like MaterialPods / PodsBattery – with Location permission Android passes all AirPods broadcasts to ChargeLab (your location is never read, stored or sent)
 - Button to allow AirPods updates in the background

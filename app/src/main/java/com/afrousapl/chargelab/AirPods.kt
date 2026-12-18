@@ -59,7 +59,10 @@ object AirPods {
     /** called (main thread not guaranteed) when new data arrives */
     @Volatile var onUpdate: (() -> Unit)? = null
 
-    val fresh: Boolean get() = System.currentTimeMillis() - lastSeen < 60_000
+    /** recent broadcast, or an open direct connection (which only sends when a level changes) */
+    val fresh: Boolean
+        get() = lastSeen > 0 && (System.currentTimeMillis() - lastSeen < 60_000 ||
+            (source == "direct" && AapClient.state.startsWith("Connected")))
 
     private val MODELS = mapOf(
         0x0220 to "AirPods", 0x0F20 to "AirPods (2nd gen)", 0x1320 to "AirPods (3rd gen)",
@@ -132,7 +135,29 @@ object AirPods {
         model = name
         rssi = signal
         lastSeen = now
+        source = "broadcast"
         return true
+    }
+
+    /** "direct" (1 % steps from the AirPods connection) or "broadcast" (10 % steps) */
+    @Volatile var source = ""
+
+    /** Values from the direct connection (c = -2 means "no case info in this packet"). */
+    fun applyDirect(l: Int, r: Int, c: Int, chL: Boolean, chR: Boolean, chC: Boolean, now: Long) {
+        left = l; right = r; chargingL = chL; chargingR = chR
+        if (c >= 0) { case = c; chargingCase = chC; caseSeen = now }
+        val n = Headsets.connectedNames.firstOrNull { it.contains("AirPods", true) || it.contains("Beats", true) }
+        model = when {
+            n == null -> if (model.isBlank()) "AirPods" else model
+            n.contains("Max", true) -> "AirPods Max"
+            n.contains("Pro", true) && n.contains("AirPods", true) -> "AirPods Pro"
+            n.contains("AirPods", true) -> "AirPods"
+            else -> "Beats"
+        }
+        source = "direct"
+        rssi = 0
+        lastSeen = now
+        onUpdate?.invoke()
     }
 
     fun pct(v: Int) = if (v < 0) "—" else "$v%"
@@ -249,6 +274,13 @@ object Headsets {
     @Volatile var devices: List<Dev> = emptyList()
     /** names of all connected headphones, with or without a battery % */
     @Volatile var connectedNames: List<String> = emptyList()
+    @Volatile var connectedDevices: List<android.bluetooth.BluetoothDevice> = emptyList()
+
+    /** The connected AirPods / Beats, if any. */
+    fun appleDevice(): android.bluetooth.BluetoothDevice? = connectedDevices.firstOrNull { d ->
+        val n = try { d.name } catch (_: SecurityException) { null } ?: return@firstOrNull false
+        n.contains("AirPods", true) || n.contains("Beats", true) || n.contains("Powerbeats", true)
+    }
     private var headset: android.bluetooth.BluetoothProfile? = null
     private var a2dp: android.bluetooth.BluetoothProfile? = null
     private var started = false
@@ -336,6 +368,7 @@ object Headsets {
         } catch (_: Exception) {
         }
         connectedNames = found.values.mapNotNull { d -> try { d.name } catch (_: SecurityException) { null } }
+        connectedDevices = found.values.toList()
         val list = found.values.mapNotNull { d ->
             val name = try { d.name } catch (_: SecurityException) { null } ?: "Headphones"
             val lvl = level(d)
@@ -366,8 +399,10 @@ object HeadphoneTest {
         sb.append("Bluetooth: ").append(if (adapter?.isEnabled == true) "on ✓" else "OFF ✗").append("\n")
         sb.append("Nearby devices – scan: ").append(if (AirPods.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
         sb.append("Nearby devices – connect: ").append(if (Headsets.hasPermission(ctx)) "allowed ✓" else "NOT allowed ✗").append("\n")
-        sb.append("Location permission: ").append(if (AirPods.hasLocation(ctx)) "allowed ✓" else "NOT allowed ✗ (needed for AirPods)")
+        sb.append("Location permission: ").append(if (AirPods.hasLocation(ctx)) "allowed ✓" else "not allowed (only needed for broadcast scanning)")
             .append(if (AirPods.hasLocation(ctx) && !AirPods.hasBackgroundLocation(ctx)) " · while app is open only" else "").append("\n")
+        sb.append("Direct connection: ").append(AapClient.state).append("\n")
+        if (AapClient.lastPacket.isNotEmpty()) sb.append("  last packet: ").append(AapClient.lastPacket).append("\n")
         sb.append("Location services: ").append(if (locOn) "on" else "off (some phones then hide Bluetooth scans)").append("\n\n")
 
         Headsets.start(ctx)   // connect to the headset profiles now; read them at the end
@@ -421,5 +456,149 @@ object HeadphoneTest {
             }
             done(sb.toString())
         }, 20_000)
+    }
+}
+
+/**
+ * Direct connection to connected AirPods / Beats over Apple's accessory protocol (AAP), the same
+ * channel an iPhone and MaterialPods use: an L2CAP connection to PSM 0x1001. After a handshake the
+ * AirPods push battery packets with 1 % precision:
+ *
+ *   04 00 04 00 04 00 <count> { <component> 01 <level 0-100> <status> 01 } × count
+ *   component: 01 single · 02 right · 04 left · 08 case     status: 01 charging · 02 not · 04 disconnected
+ */
+object AapClient {
+    private const val PSM = 0x1001
+    private val HANDSHAKE = byteArrayOf(0, 0, 4, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    private val FEATURES = byteArrayOf(4, 0, 4, 0, 0x4D, 0, 0xFF.toByte(), 0, 0, 0, 0, 0, 0, 0)
+    private val NOTIFY = byteArrayOf(4, 0, 4, 0, 0x0F, 0, 0xFF.toByte(), 0xFF.toByte(), 0xFE.toByte(), 0xFF.toByte())
+
+    @Volatile var state = "Off"
+    @Volatile var lastPacket = ""
+    /** true when Android refused the hidden Bluetooth call (root can unlock it) */
+    @Volatile var blocked = false
+    @Volatile private var want = false
+    @Volatile private var device: android.bluetooth.BluetoothDevice? = null
+    private var thread: Thread? = null
+    @Volatile private var socket: android.bluetooth.BluetoothSocket? = null
+
+    /** Called every reading: keep a session to the connected AirPods while enabled. */
+    fun update(enabled: Boolean, dev: android.bluetooth.BluetoothDevice?) {
+        val shouldRun = enabled && dev != null
+        if (!shouldRun) {
+            if (want) stop()
+            state = if (!enabled) "Off" else "Waiting for AirPods to connect"
+            return
+        }
+        if (thread?.isAlive == true && device?.address == dev!!.address) return
+        stop()
+        want = true
+        device = dev
+        thread = Thread({ loop(dev!!) }, "ChargeLabAAP").apply { isDaemon = true; start() }
+    }
+
+    fun stop() {
+        want = false
+        try { socket?.close() } catch (_: Exception) {}
+        socket = null
+        thread?.interrupt()
+        thread = null
+    }
+
+    private fun open(dev: android.bluetooth.BluetoothDevice): android.bluetooth.BluetoothSocket? {
+        for (name in listOf("createInsecureL2capSocket", "createL2capSocket")) {
+            try {
+                val m = dev.javaClass.getMethod(name, Int::class.javaPrimitiveType)
+                blocked = false
+                return m.invoke(dev, PSM) as android.bluetooth.BluetoothSocket
+            } catch (_: NoSuchMethodException) {
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                throw (e.cause as? java.io.IOException) ?: java.io.IOException(e.cause?.message ?: "socket error")
+            }
+        }
+        blocked = true
+        return null
+    }
+
+    private fun loop(dev: android.bluetooth.BluetoothDevice) {
+        var backoff = 3000L
+        while (want) {
+            try {
+                state = "Connecting…"
+                val s = open(dev)
+                if (s == null) {
+                    state = "Blocked by Android – use 'Unlock with root'"
+                    Thread.sleep(60_000)
+                    continue
+                }
+                socket = s
+                s.connect()
+                state = "Connected ✓"
+                backoff = 3000L
+                val out = s.outputStream
+                val inp = s.inputStream
+                out.write(HANDSHAKE); out.flush(); Thread.sleep(250)
+                out.write(FEATURES); out.flush(); Thread.sleep(150)
+                out.write(NOTIFY); out.flush()
+                val buf = ByteArray(1024)
+                while (want) {
+                    val n = inp.read(buf)
+                    if (n < 0) break
+                    handle(buf, n)
+                }
+                state = "Connection closed"
+            } catch (_: InterruptedException) {
+                break
+            } catch (e: SecurityException) {
+                state = "Needs 'Nearby devices' permission"
+            } catch (e: Exception) {
+                state = "Not connected: ${e.message ?: e.javaClass.simpleName}"
+            }
+            try { socket?.close() } catch (_: Exception) {}
+            socket = null
+            if (!want) break
+            try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
+            backoff = minOf(backoff * 2, 60_000L)
+        }
+    }
+
+    /** Parse one packet; battery packets update AirPods. Public for tests. */
+    fun handle(b: ByteArray, n: Int, now: Long = System.currentTimeMillis()): Boolean {
+        lastPacket = (0 until minOf(n, 24)).joinToString("") { "%02X".format(b[it]) }
+        if (n < 7 || b[0] != 4.toByte() || b[1] != 0.toByte() || b[2] != 4.toByte() || b[3] != 0.toByte() ||
+            b[4] != 4.toByte() || b[5] != 0.toByte()
+        ) return false
+        val count = b[6].toInt() and 0xFF
+        var l = AirPods.left; var r = AirPods.right; var c = -2
+        var chL = AirPods.chargingL; var chR = AirPods.chargingR; var chC = AirPods.chargingCase
+        var i = 7
+        repeat(count) {
+            if (i + 3 >= n) return@repeat
+            val comp = b[i].toInt() and 0xFF
+            val lvl = b[i + 2].toInt() and 0xFF
+            val st = b[i + 3].toInt() and 0xFF
+            val level = if (st == 0x04 || lvl > 100) -1 else lvl
+            val chg = st == 0x01
+            when (comp) {
+                0x04 -> { l = level; chL = chg }
+                0x02 -> { r = level; chR = chg }
+                0x01 -> { l = level; r = level; chL = chg; chR = chg }   // single battery (AirPods Max)
+                0x08 -> { c = level; chC = chg }
+            }
+            i += 5
+        }
+        AirPods.applyDirect(l, r, c, chL, chR, chC, now)
+        return true
+    }
+
+    /** Root: allow the hidden Bluetooth call for all apps, then restart ChargeLab. */
+    fun unlockWithRoot(ctx: Context): Boolean {
+        val pkg = ctx.packageName
+        val out = Root.exec(
+            "settings put global hidden_api_policy 1; settings put global hidden_api_policy_p_apps 1; " +
+                "settings put global hidden_api_policy_pre_p_apps 1; " +
+                "(nohup sh -c 'sleep 1; am force-stop $pkg; sleep 1; am start -n $pkg/.MainActivity' >/dev/null 2>&1 &); echo ok"
+        )
+        return out?.any { it.contains("ok") } == true
     }
 }
