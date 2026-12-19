@@ -8,7 +8,7 @@ ChargeScope shows exactly what happens while your phone charges: live watts, amp
 
 <p align="center">
   <img src="images/tablet-live.jpg" width="360" alt="ChargeScope Live tab on a Galaxy Tab A9">
-  <br><sub>Live tab on a Galaxy Tab A9 (SM-X110) · v2.9 · on battery, with live drain stats and status bar text at the top</sub>
+  <br><sub>Live tab on a Galaxy Tab A9 (SM-X110) while charging, with the status bar text at the top</sub>
 </p>
 
 ## 📸 Screenshots
