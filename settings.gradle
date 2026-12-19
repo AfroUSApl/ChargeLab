@@ -18,5 +18,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ChargeLab"
+rootProject.name = "ChargeScope"
 include ':app'

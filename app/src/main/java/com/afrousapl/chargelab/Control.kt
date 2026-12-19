@@ -24,7 +24,7 @@ object ChargeControl {
 
     @Volatile var method: Method? = null
     @Volatile private var detected = false
-    /** true while ChargeLab is holding charging off */
+    /** true while ChargeScope is holding charging off */
     @Volatile var paused = false
     /** Human-readable state for the Live tab, e.g. "Holding at 80% · full by 06:40". */
     @Volatile var reason = ""
@@ -275,7 +275,7 @@ object ChargeControl {
         paused = false
         if (during.plugged == 0) {
             unsafe = true
-            return "✗ This switch makes the charger look unplugged, so ChargeLab won't use it.\nMethod: ${m.label}\nCharging has been resumed."
+            return "✗ This switch makes the charger look unplugged, so ChargeScope won't use it.\nMethod: ${m.label}\nCharging has been resumed."
         }
         val ok = !during.amp.isNaN() && (during.amp < 0.15 || during.amp < before.amp * 0.3)
         return (if (ok) "✓ Works. " else "✗ Charging did not stop. ") +

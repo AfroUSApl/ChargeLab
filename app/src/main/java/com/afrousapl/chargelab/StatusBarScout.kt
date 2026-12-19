@@ -12,7 +12,7 @@ import android.view.accessibility.AccessibilityWindowInfo
  * Optional "Smart placement" for the status bar text.
  *
  * Reads ONLY the layout of the status bar (where the clock, notification icons and system icons
- * end) so ChargeLab's text can sit in the free space between them, moving aside as icons appear
+ * end) so ChargeScope's text can sit in the free space between them, moving aside as icons appear
  * and disappear. It doesn't read the content of other apps, store anything, or send anything.
  */
 class StatusBarScout : AccessibilityService() {

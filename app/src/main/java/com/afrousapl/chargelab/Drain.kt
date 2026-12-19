@@ -142,7 +142,7 @@ object Backup {
     fun export(ctx: Context): String? {
         return try {
             val o = JSONObject()
-            o.put("app", "ChargeLab")
+            o.put("app", "ChargeScope")
             o.put("version", 2)
             o.put("exported", System.currentTimeMillis())
             val arr = JSONArray()
@@ -152,15 +152,15 @@ object Backup {
             val po = JSONObject()
             for ((k, v) in prefs) if (v != null) po.put(k, v)
             o.put("prefs", po)
-            val name = "ChargeLab_backup_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()) + ".json"
+            val name = "ChargeScope_backup_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()) + ".json"
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChargeLab")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChargeScope")
             }
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(o.toString().toByteArray()) }
-            "Download/ChargeLab/$name"
+            "Download/ChargeScope/$name"
         } catch (e: Exception) {
             null
         }
@@ -171,7 +171,7 @@ object Backup {
         return try {
             val text = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return -1
             val o = JSONObject(text)
-            if (o.optString("app") != "ChargeLab") return -1
+            if (o.optString("app") !in listOf("ChargeScope", "ChargeLab")) return -1
             val existing = History.list(ctx).map { it.start }.toHashSet()
             val arr = o.optJSONArray("sessions") ?: JSONArray()
             var added = 0

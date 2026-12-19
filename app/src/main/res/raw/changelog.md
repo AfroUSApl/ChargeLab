@@ -1,3 +1,7 @@
+## 3.8 (code 42)
+- ✨ ChargeLab is now **ChargeScope** – new name, same app. Settings, history and backups carry over; older ChargeLab backups can still be restored
+- Exports and backups now go to Download/ChargeScope
+
 ## 3.7 (code 41)
 - 🧩 New widget look: Bar, Ring (battery % around, watts and temperature inside), Tiles or Text only
 - Background Dark, Light, See-through or a colour, with opacity; shapes Rounded, Pill, Square or Circle

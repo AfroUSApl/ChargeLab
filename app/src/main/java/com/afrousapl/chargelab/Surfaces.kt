@@ -159,7 +159,7 @@ class Overlay(private val ctx: Context, private val prefs: Prefs) {
             val wm = app.getSystemService(WindowManager::class.java)
             val d = app.resources.displayMetrics.density
             val tv = TextView(app).apply {
-                text = "ChargeLab test bubble ✓"
+                text = "ChargeScope test bubble ✓"
                 textSize = 16f
                 setTextColor(0xFF3DDC97.toInt())
                 setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
@@ -702,7 +702,7 @@ class ChargeTile : TileService() {
         t.icon = Icon.createWithResource(this, R.drawable.ic_bolt)
         if (!Monitor.running || s == null) {
             t.state = Tile.STATE_INACTIVE
-            t.label = "ChargeLab"
+            t.label = "ChargeScope"
             t.subtitle = if (Monitor.running) "Starting…" else "Off"
         } else {
             val w = if (Monitor.smoothW.isNaN()) s.watt else Monitor.smoothW

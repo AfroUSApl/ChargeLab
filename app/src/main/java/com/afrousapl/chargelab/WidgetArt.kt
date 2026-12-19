@@ -102,7 +102,7 @@ object WidgetArt {
 
         if (d == null) {
             val pt = prep(h * 0.22f, dim)
-            val s = if (Monitor.running) "Starting…" else "ChargeLab – tap to start"
+            val s = if (Monitor.running) "Starting…" else "ChargeScope – tap to start"
             fit(pt, s, w * 0.9f)
             pt.textAlign = Paint.Align.CENTER
             c.drawText(s, w / 2f, h / 2f + pt.textSize / 3, pt)

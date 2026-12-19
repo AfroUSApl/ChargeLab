@@ -159,7 +159,7 @@ class MonitorService : Service() {
         }
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(powerReceiver, f, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(powerReceiver, f)
-        val t = HandlerThread("ChargeLabSampler")
+        val t = HandlerThread("ChargeScopeSampler")
         t.start()
         thread = t
         bg = Handler(t.looper)
@@ -341,7 +341,7 @@ class MonitorService : Service() {
                 prefs.lastReportWeek = wk
                 Thread {
                     val text = Report.build(History.list(this), prefs)
-                    main.post { alert(7, "ChargeLab weekly report", text) }
+                    main.post { alert(7, "ChargeScope weekly report", text) }
                 }.start()
             }
         }
@@ -430,7 +430,7 @@ class MonitorService : Service() {
             (if (ap.isNotEmpty()) " · $ap" else " · auto-starts on plug-in")
         return Notification.Builder(this, CH_IDLE)
             .setSmallIcon(R.drawable.ic_bolt)
-            .setContentTitle("ChargeLab · waiting for charger")
+            .setContentTitle("ChargeScope · waiting for charger")
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -467,7 +467,7 @@ class BootReceiver : BroadcastReceiver() {
             nm.notify(
                 20, Notification.Builder(context, "updates")
                     .setSmallIcon(R.drawable.ic_bolt)
-                    .setContentTitle("ChargeLab updated to ${Updater.currentName(context)}")
+                    .setContentTitle("ChargeScope updated to ${Updater.currentName(context)}")
                     .setContentText("Tap to see what's new")
                     .setAutoCancel(true)
                     .setContentIntent(pi)

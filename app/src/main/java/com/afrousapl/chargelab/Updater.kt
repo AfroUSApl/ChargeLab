@@ -20,7 +20,7 @@ import java.security.MessageDigest
  * Self-updater. Reads a small JSON manifest from any HTTPS address (GitHub release, your own
  * website, or a read-only Nextcloud share):
  *
- *   { "versionCode": 6, "versionName": "2.1", "apk": "ChargeLab.apk", "sha256": "…", "notes": "…" }
+ *   { "versionCode": 6, "versionName": "2.1", "apk": "ChargeScope.apk", "sha256": "…", "notes": "…" }
  *
  * "apk" may be relative to the manifest URL or absolute. Android itself refuses an APK that is
  * not signed with the same key as the installed app, so a tampered file can't be installed.
@@ -68,7 +68,7 @@ object Updater {
             c.connectTimeout = 15000
             c.readTimeout = 30000
             c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "ChargeLab-Updater")
+            c.setRequestProperty("User-Agent", "ChargeScope-Updater")
             u.userInfo?.let {
                 val token = Base64.encodeToString(java.net.URLDecoder.decode(it, "UTF-8").toByteArray(), Base64.NO_WRAP)
                 c.setRequestProperty("Authorization", "Basic $token")
@@ -95,7 +95,7 @@ object Updater {
         val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         c.disconnect()
         val o = JSONObject(text)
-        val apk = o.optString("apkUrl").ifBlank { o.optString("apk", "ChargeLab.apk") }
+        val apk = o.optString("apkUrl").ifBlank { o.optString("apk", "ChargeScope.apk") }
         val base = URL(manifestUrl)
         val apkUrl = if (apk.startsWith("http")) apk else URL(base, apk).toString()
         return Info(
@@ -162,7 +162,7 @@ object Updater {
     }
 
     /**
-     * Silent install through root. Runs detached, because Android stops ChargeLab while it is
+     * Silent install through root. Runs detached, because Android stops ChargeScope while it is
      * being replaced. With reopen = true the app is started again once the install finishes.
      * Returns null when the install was started, or the error text.
      */
@@ -229,15 +229,15 @@ object Updater {
                     val pct = if (total > 0) (done * 100 / total).toInt() else -1
                     if (pct >= lastShown + 5 || pct == 100) {
                         lastShown = pct
-                        progressNotify(ctx, "Downloading ChargeLab ${info.name}", pct, done, total)
+                        progressNotify(ctx, "Downloading ChargeScope ${info.name}", pct, done, total)
                     }
                 }
                 if (prefs.updateAutoInstall && Root.available == true) {
-                    progressNotify(ctx, "Installing ChargeLab ${info.name}…", -1, 0, 0)
+                    progressNotify(ctx, "Installing ChargeScope ${info.name}…", -1, 0, 0)
                     val err = installRoot(ctx, f, reopen = false)
-                    if (err != null) notify(ctx, "ChargeLab ${info.name} ready", "Auto-install failed – tap to install", true)
+                    if (err != null) notify(ctx, "ChargeScope ${info.name} ready", "Auto-install failed – tap to install", true)
                 } else {
-                    notify(ctx, "ChargeLab ${info.name} is ready", "Tap to install" + if (info.notes.isNotBlank()) " · ${info.notes}" else "", true)
+                    notify(ctx, "ChargeScope ${info.name} is ready", "Tap to install" + if (info.notes.isNotBlank()) " · ${info.notes}" else "", true)
                 }
                 status = "Version ${info.name} downloaded"
             } catch (e: Cancelled) {
@@ -302,7 +302,7 @@ class InstallReceiver : BroadcastReceiver() {
                     try {
                         context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } catch (_: Exception) {
-                        Updater.notify(context, "ChargeLab update ready", "Tap to install", true)
+                        Updater.notify(context, "ChargeScope update ready", "Tap to install", true)
                     }
                 }
             }
@@ -310,7 +310,7 @@ class InstallReceiver : BroadcastReceiver() {
             else -> {
                 val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "unknown error"
                 Updater.status = "Install failed: $msg"
-                Updater.notify(context, "ChargeLab update failed", msg, false)
+                Updater.notify(context, "ChargeScope update failed", msg, false)
             }
         }
     }

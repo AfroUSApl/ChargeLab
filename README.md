@@ -1,11 +1,13 @@
-# ⚡ ChargeLab
+# ⚡ ChargeScope
+
+> Formerly **ChargeLab** – renamed in v3.8 (December 2026).
 
 **A charging and battery monitor for Samsung Galaxy phones and tablets, with extra detail on rooted devices.**
 
-ChargeLab shows exactly what happens while your phone charges: live watts, amps, voltage, temperatures and the charging phase, plus a time-based graph. It records every charging session automatically and reports your battery's *real* health, not the 100% that many apps show.
+ChargeScope shows exactly what happens while your phone charges: live watts, amps, voltage, temperatures and the charging phase, plus a time-based graph. It records every charging session automatically and reports your battery's *real* health, not the 100% that many apps show.
 
 <p align="center">
-  <img src="images/tablet-live.jpg" width="360" alt="ChargeLab Live tab on a Galaxy Tab A9">
+  <img src="images/tablet-live.jpg" width="360" alt="ChargeScope Live tab on a Galaxy Tab A9">
   <br><sub>Live tab on a Galaxy Tab A9 (SM-X110) · v2.9 · on battery, with live drain stats and status bar text at the top</sub>
 </p>
 
@@ -24,7 +26,7 @@ ChargeLab shows exactly what happens while your phone charges: live watts, amps,
 | <img src="images/tablet-settings.jpg" width="380" alt="Settings menu"> | <img src="images/tablet-live-light.jpg" width="380" alt="Live tab in the light theme"> |
 | Tidy menu: Charging & battery, Display, App – each opens its own page | Same Live tab in the light theme |
 
-The status bar text **"1.9W · 22°"** (with a small black & white battery-temperature icon) at the top of every tablet screenshot is ChargeLab itself.
+The status bar text **"1.9W · 22°"** (with a small black & white battery-temperature icon) at the top of every tablet screenshot is ChargeScope itself.
 
 ### Phone – Galaxy Note 20 Ultra (SM-N9860, rooted) · v2.9
 
@@ -37,7 +39,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.7 |
+| **Version** | 3.8 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -47,9 +49,9 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.7
-- **🧩 Widget looks:** Bar, Ring (battery % around, watts inside), Tiles or Text only · Dark / Light / See-through / colour background with opacity · Rounded, Pill, Square or Circle · pick the values (watts, %, temperatures, current, voltage, headphones).
-- **🌙 Smart overnight charging** with Bedtime, **status bar icons**, **🎧 headphones** (AirPods left / right / case).
+## 🆕 Latest version: 3.8
+- **New name: ChargeScope** (formerly ChargeLab). Same app, same settings and history – it updates over the old version as usual.
+- **🧩 Widget looks:** Bar, Ring, Tiles or Text only, any background, shape and values.
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 
@@ -76,7 +78,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 ### History
 - **Saved sessions:** every charge over 1 minute is saved with its full graph
 - **Per-session stats:** mAh, Wh, peak W, max temperature, and estimated battery capacity
-- **CSV export** (one session or all) to `Download/ChargeLab/`
+- **CSV export** (one session or all) to `Download/ChargeScope/`
 - **Delete** any session
 
 ### Battery health
@@ -107,7 +109,7 @@ Go to **[Releases](../../releases/latest)** and download the latest APK on your 
 3. Tap **Install**. If Play Protect shows a warning, tap **More details → Install anyway**. The warning appears because the app isn't from the Play Store.
 
 ### 3. First launch
-1. Open **ChargeLab** and allow **notifications**.
+1. Open **ChargeScope** and allow **notifications**.
 2. When **Magisk** asks, tap **Grant** for root access. The badge at the top right should show **ROOT ✓**.
 3. Go to **Settings → Allow background running** and confirm. Without this, One UI may stop the background service and auto-start won't work.
 4. Plug in a charger, and a session starts automatically.
@@ -116,7 +118,7 @@ Go to **[Releases](../../releases/latest)** and download the latest APK on your 
 Download the newer APK and install it over the old one. All builds use the same signing key, so your history and settings are kept.
 
 ### Uninstalling
-Uninstall it like any other app. Nothing is left behind except CSV files you exported to `Download/ChargeLab/`.
+Uninstall it like any other app. Nothing is left behind except CSV files you exported to `Download/ChargeScope/`.
 
 ---
 
@@ -134,7 +136,7 @@ Uninstall it like any other app. Nothing is left behind except CSV files you exp
 | Protect battery toggle | ✅ | ❌ |
 | Sessions, graph, history, alerts | ✅ | ✅ |
 
-If you denied root by mistake, open Magisk → **Superuser** → enable ChargeLab, then use **Health → Retry root access**.
+If you denied root by mistake, open Magisk → **Superuser** → enable ChargeScope, then use **Health → Retry root access**.
 
 ---
 
@@ -153,7 +155,7 @@ If you denied root by mistake, open Magisk → **Superuser** → enable ChargeLa
 
 ## 🔬 Technical details
 
-**Where the data comes from (root).** ChargeLab keeps one persistent `su` shell open and batch-reads these files in a single call per refresh:
+**Where the data comes from (root).** ChargeScope keeps one persistent `su` shell open and batch-reads these files in a single call per refresh:
 
 `/sys/class/power_supply/battery/`
 
@@ -174,7 +176,7 @@ If you denied root by mistake, open Magisk → **Superuser** → enable ChargeLa
 **CPU temperature** is the highest value among the `cpu*` zones in `/sys/class/thermal/`.
 **Protect battery** uses `settings put global protect_battery 0|1`.
 
-**Why other apps show 100 % health:** on this kernel, `charge_full` and `charge_full_design` both report 4 500 000 µAh, so dividing them always gives 100 %. ChargeLab uses `fg_asoc` instead, and checks it against capacity measured from real charges.
+**Why other apps show 100 % health:** on this kernel, `charge_full` and `charge_full_design` both report 4 500 000 µAh, so dividing them always gives 100 %. ChargeScope uses `fg_asoc` instead, and checks it against capacity measured from real charges.
 
 **Formulas:**
 - Power: `P = V × I` (battery side, i.e. the power going into the cell)
@@ -198,7 +200,7 @@ To build locally (JDK 17 and the Android SDK are required):
 
 ```bash
 git clone https://github.com/AfroUSApl/ChargeLab.git
-cd ChargeLab
+cd ChargeScope
 ./gradlew assembleRelease
 # → app/build/outputs/apk/release/app-release.apk
 ```
@@ -213,7 +215,7 @@ The toolchain is AGP 8.10.1, Kotlin 2.1.20 and Gradle 8.11.1, with compileSdk 36
 - Works without root. The badge shows **NO ROOT**, which is normal.
 - Charger and CPU temperatures aren't readable without root, so they show "—".
 - If amps look 1000× too big or too small, set **Settings → Current unit** to mA or µA.
-- Health is **measured from charging**: after about 30 % of total charging (for example, one 40 → 70 % charge), ChargeLab shows the real capacity compared with 5 100 mAh. The tablet's own charge counter under-reports by about 50 % on some units, so it's flagged ⚠ and not used.
+- Health is **measured from charging**: after about 30 % of total charging (for example, one 40 → 70 % charge), ChargeScope shows the real capacity compared with 5 100 mAh. The tablet's own charge counter under-reports by about 50 % on some units, so it's flagged ⚠ and not used.
 
 ## ⚠️ Known limitations
 
@@ -235,7 +237,7 @@ Open an **Issue**. Include your phone model, firmware, a screenshot, and the out
 
 ## ⚖️ Disclaimer
 
-ChargeLab reads system files and can change one Samsung battery setting (Protect battery) using root. Use it at your own risk. The author isn't responsible for any damage to your device or battery. Not affiliated with or endorsed by Samsung.
+ChargeScope reads system files and can change one Samsung battery setting (Protect battery) using root. Use it at your own risk. The author isn't responsible for any damage to your device or battery. Not affiliated with or endorsed by Samsung.
 
 ## 📄 License
 
