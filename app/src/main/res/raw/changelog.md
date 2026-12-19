@@ -1,3 +1,7 @@
+## 3.8.1 (code 43)
+- ✨ Final new name: **ChargeLog** – a log of every charge, live. Settings, history and backups carry over; ChargeLab and ChargeScope backups can still be restored
+- Exports and backups now go to Download/ChargeLog
+
 ## 3.8 (code 42)
 - ✨ ChargeLab is now **ChargeScope** – new name, same app. Settings, history and backups carry over; older ChargeLab backups can still be restored
 - Exports and backups now go to Download/ChargeScope

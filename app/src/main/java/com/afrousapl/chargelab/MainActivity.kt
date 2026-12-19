@@ -257,7 +257,7 @@ class MainActivity : Activity() {
         // header
         val header = hbox().apply { setPadding(dp(18), dp(12), dp(18), dp(6)) }
         val title = text(valU("Charge", ""), 21f, Pal.TEXT, bold = true)
-        val title2 = text("Scope", 21f, Pal.GREEN, bold = true)
+        val title2 = text("Log", 21f, Pal.GREEN, bold = true)
         header.addView(title)
         header.addView(title2, lp(0, WRAP, 1f))
         rootBadge = text("", 11f, Pal.DIM).apply {
@@ -1054,7 +1054,7 @@ class MainActivity : Activity() {
                 text(
                     "This device's charge counter reports about ${fmtInt(counterCapacity(h))} mAh for a full battery, which " +
                         "isn't realistic with ${cycles(h)} cycles – many Samsung MediaTek tablets don't calibrate it. " +
-                        "ChargeScope ignores it and measures capacity from real charging current instead. " +
+                        "ChargeLog ignores it and measures capacity from real charging current instead. " +
                         "For the best result, charge once from below 40% to 100%.",
                     13f, Pal.MUTED
                 )
@@ -1065,7 +1065,7 @@ class MainActivity : Activity() {
         if (Root.available == true) note.addView(
             text(
                 "Why your old app showed 100%: charge_full and charge_full_design are both 4 500 000 µAh on this kernel, " +
-                    "so dividing them always gives 100%. ChargeScope reads Samsung's fuel-gauge value (fg_asoc) instead, and " +
+                    "so dividing them always gives 100%. ChargeLog reads Samsung's fuel-gauge value (fg_asoc) instead, and " +
                     "also measures capacity from real charges (mAh added ÷ % gained).",
                 13f, Pal.MUTED
             )
@@ -1090,7 +1090,7 @@ class MainActivity : Activity() {
         }, lp(0, WRAP, 1f))
         btns.addView(button("Copy") {
             val cm = getSystemService(ClipboardManager::class.java)
-            cm.setPrimaryClip(ClipData.newPlainText("ChargeScope sysfs", out.text))
+            cm.setPrimaryClip(ClipData.newPlainText("ChargeLog sysfs", out.text))
             toast("Copied")
         }, lp(0, WRAP, 1f).apply { leftMargin = dp(8) })
         raw.addView(btns)
@@ -1248,7 +1248,7 @@ class MainActivity : Activity() {
             loadHealth()
         }
         divider(bat)
-        switchRow(bat, "Keep screen on", "While ChargeScope is open", prefs.keepScreenOn) {
+        switchRow(bat, "Keep screen on", "While ChargeLog is open", prefs.keepScreenOn) {
             prefs.keepScreenOn = it; applyScreenOn()
         }
         cols.add(bat)
@@ -1286,15 +1286,15 @@ class MainActivity : Activity() {
         val wt = card()
         cardTitle(wt, "Widget & quick tile")
         wt.addView(text(
-            "Widget: long-press your home screen → Widgets → ChargeScope.\n" +
-                "Quick Settings tile: swipe down → edit (✎) → drag ChargeScope in. Tap the tile to start/stop monitoring, long-press to open the app.",
+            "Widget: long-press your home screen → Widgets → ChargeLog.\n" +
+                "Quick Settings tile: swipe down → edit (✎) → drag ChargeLog in. Tap the tile to start/stop monitoring, long-press to open the app.",
             13f, Pal.MUTED
         ), lp().apply { topMargin = dp(4) })
         cols.add(wt)
 
         // ---- widget look ----
         val wl = card()
-        cardTitle(wl, "Widget look", "applies to every ChargeScope widget")
+        cardTitle(wl, "Widget look", "applies to every ChargeLog widget")
         val preview = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
         val previewBox = android.widget.FrameLayout(this).apply {
             background = roundBg(if (android.graphics.Color.luminance(Pal.BG) < 0.5f) 0xFF3A4450.toInt() else 0xFFB9C6D3.toInt(), 18f, null)   // stands in for a wallpaper
@@ -1383,7 +1383,7 @@ class MainActivity : Activity() {
         val nt = card()
         cardTitle(nt, "Notifications")
         nt.addView(text(
-            "Android needs a notification while ChargeScope runs in the background, but you can switch it off – monitoring keeps running.",
+            "Android needs a notification while ChargeLog runs in the background, but you can switch it off – monitoring keeps running.",
             13f, Pal.MUTED
         ))
         fun channel(id: String) {
@@ -1401,14 +1401,14 @@ class MainActivity : Activity() {
         nt.addView(button("Hide 'Live charging'") { channel("live") }, lp().apply { topMargin = dp(8) })
         divider(nt)
         nt.addView(text(
-            "'ChargeScope is displaying over other apps' comes from Android itself (shown for any app with an overlay or status bar text). " +
+            "'ChargeLog is displaying over other apps' comes from Android itself (shown for any app with an overlay or status bar text). " +
                 "To hide it: long-press it in the notification shade → turn it off. Or use the button:",
             13f, Pal.MUTED
         ), lp().apply { topMargin = dp(10) })
         nt.addView(button("Open Android System notifications") {
             try {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, "android"))
-                toast("Find 'Apps displaying over other apps' (or ChargeScope) and turn it off")
+                toast("Find 'Apps displaying over other apps' (or ChargeLog) and turn it off")
             } catch (_: Exception) {
                 toast("Long-press the notification in the shade and turn it off")
             }
@@ -1418,7 +1418,7 @@ class MainActivity : Activity() {
         val sys = card()
         cardTitle(sys, "System")
         sys.addView(text(
-            "Samsung can stop background apps. Allow ChargeScope to run unrestricted so auto-start keeps working.",
+            "Samsung can stop background apps. Allow ChargeLog to run unrestricted so auto-start keeps working.",
             13f, Pal.MUTED
         ))
         sys.addView(button("Allow background running") { askIgnoreBatteryOpt() }, lp().apply { topMargin = dp(10) })
@@ -1479,14 +1479,14 @@ class MainActivity : Activity() {
             dv.addView(row)
         }
         dv.setOnClickListener {
-            val txt = "ChargeScope ${appVersion()}\n" + info.joinToString("\n") { "${it.first}: ${it.second}" }
+            val txt = "ChargeLog ${appVersion()}\n" + info.joinToString("\n") { "${it.first}: ${it.second}" }
             getSystemService(android.content.ClipboardManager::class.java)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText("ChargeScope device info", txt))
+                ?.setPrimaryClip(android.content.ClipData.newPlainText("ChargeLog device info", txt))
             toast("Device info copied")
         }
         col.addView(dv)
 
-        col.addView(text("ChargeScope ${appVersion()}", 11f, Pal.DIM).apply {
+        col.addView(text("ChargeLog ${appVersion()}", 11f, Pal.DIM).apply {
             gravity = Gravity.CENTER
         }, lp().apply { topMargin = dp(10) })
         return col
@@ -1496,7 +1496,7 @@ class MainActivity : Activity() {
         Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as? String ?: ""
     } catch (_: Throwable) { "" }
 
-    /** Useful facts about the phone ChargeScope runs on, for the Settings page and bug reports. */
+    /** Useful facts about the phone ChargeLog runs on, for the Settings page and bug reports. */
     private fun deviceInfo(): List<Pair<String, String>> {
         val b = android.os.Build.BRAND.replaceFirstChar { it.uppercase() }
         val name = try { Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) } catch (_: Exception) { null }
@@ -1606,8 +1606,8 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Location permission for AirPods")
                 .setMessage("Android only passes the AirPods' battery broadcast to apps that have Location permission (MaterialPods and PodsBattery ask for it too).\n\n" +
-                    "ChargeScope never reads, stores or sends your location – it only listens for your headphones.\n\n" +
-                    "Choose \"Precise\" and \"While using the app\". For updates in the background, later allow \"All the time\" in ChargeScope's app settings.")
+                    "ChargeLog never reads, stores or sends your location – it only listens for your headphones.\n\n" +
+                    "Choose \"Precise\" and \"While using the app\". For updates in the background, later allow \"All the time\" in ChargeLog's app settings.")
                 .setPositiveButton("Continue") { _, _ -> requestPermissions(need.toTypedArray(), 7) }
                 .setNegativeButton("Not now", null)
                 .show()
@@ -1629,7 +1629,7 @@ class MainActivity : Activity() {
                 runOnUiThread { toast(if (Settings.canDrawOverlays(this)) "Permission granted with root" else "Please allow 'Appear on top'") }
             }.start()
         } else if (!Settings.canDrawOverlays(this)) {
-            toast("Allow ChargeScope to display over other apps")
+            toast("Allow ChargeLog to display over other apps")
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } catch (_: Exception) {
@@ -1712,7 +1712,7 @@ class MainActivity : Activity() {
         switchRow(beh, "Hide in landscape", "Out of the way for videos and games", prefs.ovHideLandscape) { prefs.ovHideLandscape = it }
         divider(beh)
         switchRow(beh, "Lock position", "Can't be dragged by accident", prefs.ovLock) { prefs.ovLock = it; styleChanged() }
-        switchRow(beh, "Tap opens ChargeScope", "Off + locked = touches pass through to the app below", prefs.ovTapOpen) {
+        switchRow(beh, "Tap opens ChargeLog", "Off + locked = touches pass through to the app below", prefs.ovTapOpen) {
             prefs.ovTapOpen = it; styleChanged()
         }
         beh.addView(button("Reset position (top left)") {
@@ -1779,7 +1779,7 @@ class MainActivity : Activity() {
         if (prefs.sbShadow) t.setShadowLayer(dp(2).toFloat(), 0f, 1f, 0xB0000000.toInt()) else t.setShadowLayer(0f, 0f, 0f, 0)
         sbStatusTv?.text = "Status: " + (if (Monitor.running) StatusText.status else "monitor not running") +
             (if (prefs.sbSmart) "\nSmart placement: " + (if (smartActive()) "active ✓ – avoiding the clock and icons"
-            else "turn on 'ChargeScope Smart placement' in Accessibility") else "") +
+            else "turn on 'ChargeLog Smart placement' in Accessibility") else "") +
             (if (prefs.sbColour == 5 && prefs.sbBg == 0) "\n" + (if (Root.available == true) StatusStyle.probeInfo
             else "Auto colour needs root – without it, choose a background pill") else "")
         sbOffsetTv?.text = (if (prefs.sbOffset > 0) "+" else "") + "${prefs.sbOffset} dp"
@@ -1910,7 +1910,7 @@ class MainActivity : Activity() {
             apc.addView(button("Unlock direct connection with root") {
                 Thread {
                     val ok = AapClient.unlockWithRoot(this)
-                    runOnUiThread { toast(if (ok) "Unlocked – ChargeScope restarts in a moment" else "Root wasn't granted") }
+                    runOnUiThread { toast(if (ok) "Unlocked – ChargeLog restarts in a moment" else "Root wasn't granted") }
                 }.start()
             }, lp().apply { topMargin = dp(4); bottomMargin = dp(4) })
         }
@@ -1920,7 +1920,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     AlertDialog.Builder(this).setTitle("🎧 Headphone detection").setMessage(r)
                         .setPositiveButton("Copy") { _, _ ->
-                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ChargeScope headphones", r))
+                            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ChargeLog headphones", r))
                             toast("Copied")
                         }
                         .setNegativeButton("OK", null).show()
@@ -1929,7 +1929,7 @@ class MainActivity : Activity() {
             }
         }, lp().apply { topMargin = dp(8) })
         apc.addView(text(
-            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeScope shows it too.",
+            "AirPods report battery in 10% steps; the case only while open (or just after closing). Other headphones send one % to the phone (no case) – if your phone's Bluetooth settings show a %, ChargeLog shows it too.",
             11.5f, Pal.DIM
         ), lp().apply { topMargin = dp(6) })
         cols.add(apc)
@@ -1999,8 +1999,8 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this)
                     .setTitle("Turn on Smart placement")
                     .setMessage(
-                        "In the next screen open Installed apps (or Downloaded apps) → ChargeScope Smart placement → turn it on.\n\n" +
-                            "If Android says it's a restricted setting: Settings → Apps → ChargeScope → ⋮ (top right) → Allow restricted settings, then try again.\n\n" +
+                        "In the next screen open Installed apps (or Downloaded apps) → ChargeLog Smart placement → turn it on.\n\n" +
+                            "If Android says it's a restricted setting: Settings → Apps → ChargeLog → ⋮ (top right) → Allow restricted settings, then try again.\n\n" +
                             "It reads only where the clock and status bar icons are – nothing from other apps, nothing is stored or sent."
                     )
                     .setPositiveButton("Open Accessibility") { _, _ ->
@@ -2090,7 +2090,7 @@ class MainActivity : Activity() {
 
         val ic = card()
         cardTitle(ic, "Notification icon", "alternative")
-        switchRow(ic, "Watts as notification icon", "Shows e.g. '10 W' as ChargeScope's icon. Always matches the system style, but Android only allows it on the left, after other notification icons, in the system colour.", prefs.sbIcon) {
+        switchRow(ic, "Watts as notification icon", "Shows e.g. '10 W' as ChargeLog's icon. Always matches the system style, but Android only allows it on the left, after other notification icons, in the system colour.", prefs.sbIcon) {
             prefs.sbIcon = it
             toast("Updates with the next reading")
         }
@@ -2211,7 +2211,7 @@ class MainActivity : Activity() {
         cardTitle(how, "How it works")
         how.addView(text(
             "1. Plugged in really low? Fast or super-fast charging first.\n" +
-                "2. From your \"slow mode\" level, ChargeScope turns fast charging off, so less heat and stress.\n" +
+                "2. From your \"slow mode\" level, ChargeLog turns fast charging off, so less heat and stress.\n" +
                 "3. At the pause level charging stops while the charger stays connected.\n" +
                 "4. It resumes just in time (learned from your charges) to reach 100% by your alarm.\n\n" +
                 "Needs root. Turn off Samsung's own Protect battery / Adaptive charging so they don't fight over control. " +
@@ -2261,7 +2261,7 @@ class MainActivity : Activity() {
         fun p(t: String) { sb.append(t).append("\n") }
 
         h("When does it start charging again?")
-        p("ChargeScope works backwards from your ready-by time:")
+        p("ChargeLog works backwards from your ready-by time:")
         p("   Resume = ready-by − (top-up time + 20 min margin)")
         p("It is recalculated every few seconds, so a changed alarm or new measurements update the plan automatically.\n")
 
@@ -2415,7 +2415,7 @@ class MainActivity : Activity() {
     /** "Update available" screen: version, size and what's new, before downloading. */
     private fun showUpdateAvailable(info: Updater.Info) {
         val sb = android.text.SpannableStringBuilder()
-        val head = "ChargeScope ${info.name}"
+        val head = "ChargeLog ${info.name}"
         sb.append(head)
         sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, head.length, 0)
         sb.setSpan(android.text.style.RelativeSizeSpan(1.25f), 0, head.length, 0)
@@ -2426,7 +2426,7 @@ class MainActivity : Activity() {
         sb.setSpan(android.text.style.StyleSpan(Typeface.BOLD), st, sb.length, 0)
         sb.setSpan(android.text.style.ForegroundColorSpan(Pal.GREEN), st, sb.length, 0)
         sb.append(info.notes.lines().joinToString("\n") { it.trim().removePrefix("- ").let { l -> if (l.isBlank()) "" else "•  $l" } }
-            .ifBlank { "A new version of ChargeScope is available." })
+            .ifBlank { "A new version of ChargeLog is available." })
         AlertDialog.Builder(this)
             .setTitle("⬆ Update available")
             .setMessage(sb)
@@ -2438,7 +2438,7 @@ class MainActivity : Activity() {
     /** Download with a live progress bar and Cancel; then install. */
     private fun downloadAndInstall(info: Updater.Info) {
         val box = vbox().apply { setPadding(dp(24), dp(12), dp(24), dp(4)) }
-        val label = text("Downloading ChargeScope ${info.name}…", 14f, Pal.TEXT)
+        val label = text("Downloading ChargeLog ${info.name}…", 14f, Pal.TEXT)
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100; isIndeterminate = info.size <= 0
             progressTintList = android.content.res.ColorStateList.valueOf(Pal.GREEN)
@@ -2467,10 +2467,10 @@ class MainActivity : Activity() {
                     }
                 }
                 runOnUiThread {
-                    label.text = "Checking file… ✓\nInstalling ChargeScope ${info.name}…"
+                    label.text = "Checking file… ✓\nInstalling ChargeLog ${info.name}…"
                     bar.isIndeterminate = true
                     dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = false
-                    detail.text = if (Root.available == true) "ChargeScope will close and reopen by itself in a few seconds."
+                    detail.text = if (Root.available == true) "ChargeLog will close and reopen by itself in a few seconds."
                     else "Android will ask you to confirm the update."
                     updateStatusTv?.text = "Installing ${info.name}…"
                     startInstall(f, dlg)
@@ -2580,7 +2580,7 @@ class MainActivity : Activity() {
 
     private fun sessionInstall(f: java.io.File) {
         if (!packageManager.canRequestPackageInstalls()) {
-            toast("Allow ChargeScope to install updates, then tap Install again")
+            toast("Allow ChargeLog to install updates, then tap Install again")
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             } catch (_: Exception) {
@@ -2704,7 +2704,7 @@ class MainActivity : Activity() {
             Thread {
                 val n = Backup.import(this, uri)
                 runOnUiThread {
-                    toast(if (n >= 0) "Restored $n sessions" else "Not a ChargeScope backup")
+                    toast(if (n >= 0) "Restored $n sessions" else "Not a ChargeLog backup")
                     rebuildUi()
                     loadHistory()
                 }

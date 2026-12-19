@@ -592,7 +592,7 @@ object AapClient {
         stop()
         want = true
         device = dev
-        thread = Thread({ loop(dev!!) }, "ChargeScopeAAP").apply { isDaemon = true; start() }
+        thread = Thread({ loop(dev!!) }, "ChargeLogAAP").apply { isDaemon = true; start() }
     }
 
     fun stop() {
@@ -741,7 +741,7 @@ object AapClient {
         return true
     }
 
-    /** Root: allow the hidden Bluetooth call for all apps, then restart ChargeScope. */
+    /** Root: allow the hidden Bluetooth call for all apps, then restart ChargeLog. */
     fun unlockWithRoot(ctx: Context): Boolean {
         val pkg = ctx.packageName
         val out = Root.exec(

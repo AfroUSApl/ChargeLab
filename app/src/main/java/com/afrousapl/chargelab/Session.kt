@@ -216,7 +216,7 @@ object History {
         File(dir(ctx), "${s.start}.json").delete()
     }
 
-    /** Writes CSV to Download/ChargeScope. Returns the display path or null. */
+    /** Writes CSV to Download/ChargeLog. Returns the display path or null. */
     fun exportCsv(ctx: Context, sessions: List<Session>): String? {
         if (sessions.isEmpty()) return null
         val sb = StringBuilder()
@@ -235,17 +235,17 @@ object History {
                     .append(c(p.ct)).append('\n')
             }
         }
-        val name = "ChargeScope_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".csv"
+        val name = "ChargeLog_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".csv"
         return try {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChargeScope")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChargeLog")
             }
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return null
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(sb.toString().toByteArray()) }
-            "Download/ChargeScope/$name"
+            "Download/ChargeLog/$name"
         } catch (e: Exception) {
             null
         }
