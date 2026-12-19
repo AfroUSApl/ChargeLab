@@ -1,3 +1,8 @@
+## 3.8.2 (code 44)
+- 👆 Swipe left / right to change tab; swipe right on a settings page to go back (Settings → Appearance to turn off)
+- Back gesture now steps back inside the app – settings page → Settings → Live – and only closes it from the Live tab
+- Updates now come from the renamed GitHub repository (ChargeLog), with the old address as a fallback
+
 ## 3.8.1 (code 43)
 - ✨ Final new name: **ChargeLog** – a log of every charge, live. Settings, history and backups carry over; ChargeLab and ChargeScope backups can still be restored
 - Exports and backups now go to Download/ChargeLog

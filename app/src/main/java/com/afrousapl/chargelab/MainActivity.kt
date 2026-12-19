@@ -330,9 +330,64 @@ class MainActivity : Activity() {
     /** page to return to from the overlay / status bar / headphones pages: a settings sub-page or the menu */
     private var backToSection = false
 
-    private fun goBack() {
+    /** Back: sub-page → its parent, other tabs → Live. Returns false on Live (let Android close the app). */
+    private fun goBack(): Boolean {
         val sec = lastSection?.first?.let { t -> sectionCards[t]?.let { t to it } }
-        if (currentTab in 5..7 && backToSection && sec != null) openSection(sec.first, sec.second) else selectTab(4)
+        when {
+            currentTab in 5..7 && backToSection && sec != null -> openSection(sec.first, sec.second)
+            currentTab >= 5 -> selectTab(4)
+            currentTab in 1..4 -> selectTab(0)
+            else -> return false
+        }
+        return true
+    }
+
+    // Android 13 and older apps without predictive back call this
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!goBack()) @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    // ---- swipe left / right between tabs, swipe right on a sub-page goes back ----
+    private var swDownX = 0f
+    private var swDownY = 0f
+    private var swDownT = 0L
+    private var swBlocked = false
+
+    /** true if the touch landed on something that drags sideways itself (graphs, sliders, side-scrolling rows) */
+    private fun touchesSideways(v: View?, x: Float, y: Float): Boolean {
+        if (v == null || v.visibility != View.VISIBLE) return false
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        if (x < loc[0] || x > loc[0] + v.width || y < loc[1] || y > loc[1] + v.height) return false
+        if (v is ChartView || v is android.widget.HorizontalScrollView || v is android.widget.SeekBar) return true
+        if (v is android.view.ViewGroup) for (k in 0 until v.childCount) if (touchesSideways(v.getChildAt(k), x, y)) return true
+        return false
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (prefs.swipeTabs) when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                swDownX = ev.rawX; swDownY = ev.rawY; swDownT = ev.eventTime
+                swBlocked = touchesSideways(window.decorView, ev.rawX, ev.rawY)
+            }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> swBlocked = true   // pinch zoom
+            android.view.MotionEvent.ACTION_UP -> if (!swBlocked) {
+                val dx = ev.rawX - swDownX; val dy = ev.rawY - swDownY
+                if (Math.abs(dx) > dp(90) && Math.abs(dx) > Math.abs(dy) * 2.2f && ev.eventTime - swDownT < 700) {
+                    if (currentTab in 0..4) {
+                        val next = currentTab + if (dx < 0) 1 else -1
+                        if (next in 0..4) { selectTab(next); cancelTouch(ev); return true }
+                    } else if (dx > 0) { goBack(); cancelTouch(ev); return true }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** stop the finger-up from also tapping whatever is under it */
+    private fun cancelTouch(ev: android.view.MotionEvent) {
+        val c = android.view.MotionEvent.obtain(ev); c.action = android.view.MotionEvent.ACTION_CANCEL
+        super.dispatchTouchEvent(c); c.recycle()
     }
 
     private fun selectTab(i: Int) {
@@ -341,11 +396,11 @@ class MainActivity : Activity() {
         // system Back on the overlay page returns to Settings (predictive back on Android 13+)
         if (Build.VERSION.SDK_INT >= 33) {
             val cb = backCb as? android.window.OnBackInvokedCallback
-            if (i >= 5 && cb == null) {
-                val n = android.window.OnBackInvokedCallback { goBack() }
+            if (i >= 1 && cb == null) {
+                val n = android.window.OnBackInvokedCallback { if (!goBack()) finish() }
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, n)
                 backCb = n
-            } else if (i < 5 && cb != null) {
+            } else if (i == 0 && cb != null) {
                 onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
                 backCb = null
             }
@@ -1255,6 +1310,7 @@ class MainActivity : Activity() {
 
         val ap = card()
         cardTitle(ap, "Appearance")
+        switchRow(ap, "Swipe between tabs", "Swipe left / right to change tab; swipe right on a settings page to go back", prefs.swipeTabs) { prefs.swipeTabs = it }
         cycleRow(ap, "Theme", "Dark is AMOLED black", listOf(0, 1, 2), { prefs.themeMode },
             { listOf("System", "Dark", "Light")[it] }) {
             prefs.themeMode = it

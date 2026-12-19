@@ -39,7 +39,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.8.1 |
+| **Version** | 3.8.2 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -49,7 +49,8 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.8.1
+## 🆕 Latest version: 3.8.2
+- **👆 Swipe gestures:** swipe between tabs, swipe right (or use Back) to leave a settings page. Back closes the app only from the Live tab.
 - **New name: ChargeLog** (formerly ChargeLab; briefly ChargeScope in 3.8). Same app, same settings and history – it updates over the old version as usual.
 - **🧩 Widget looks:** Bar, Ring, Tiles or Text only, any background, shape and values.
 
@@ -199,7 +200,7 @@ Every push to `main` builds a signed APK with **GitHub Actions** and publishes i
 To build locally (JDK 17 and the Android SDK are required):
 
 ```bash
-git clone https://github.com/AfroUSApl/ChargeLab.git
+git clone https://github.com/AfroUSApl/ChargeLog.git
 cd ChargeLog
 ./gradlew assembleRelease
 # → app/build/outputs/apk/release/app-release.apk

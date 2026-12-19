@@ -303,6 +303,10 @@ class Prefs(ctx: Context) {
         get() = i("sbIcoStyle", 1)
         set(v) = setI("sbIcoStyle", v)
     // ---- home-screen widget look ----
+    /** swipe left / right between the bottom tabs */
+    var swipeTabs: Boolean
+        get() = b("swipeTabs", true)
+        set(v) = setB("swipeTabs", v)
     var wgStyle: Int
         get() = i("wgStyle", 0)
         set(v) = setI("wgStyle", v)

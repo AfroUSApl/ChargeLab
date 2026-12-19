@@ -26,7 +26,7 @@ import java.security.MessageDigest
  * not signed with the same key as the installed app, so a tampered file can't be installed.
  */
 object Updater {
-    const val GITHUB_URL = "https://github.com/AfroUSApl/ChargeLab/releases/latest/download/update.json"
+    const val GITHUB_URL = "https://github.com/AfroUSApl/ChargeLog/releases/latest/download/update.json"
     const val ACTION_INSTALL = "com.afrousapl.chargelab.INSTALL_UPDATE"
     const val ACTION_CHECK = "com.afrousapl.chargelab.CHECK_UPDATE"
     const val ACTION_WHATS_NEW = "com.afrousapl.chargelab.WHATS_NEW"
@@ -89,8 +89,24 @@ object Updater {
         }
     }
 
-    /** Fetches the manifest. Returns info (whether newer or not). Throws on error. */
+    /**
+     * Fetches the manifest. The GitHub repository was renamed ChargeLab → ChargeLog, so a saved old
+     * address is moved to the new one, and if one name fails the other is tried.
+     */
     fun fetch(manifestUrl: String): Info {
+        val primary = manifestUrl.replace("/AfroUSApl/ChargeLab/", "/AfroUSApl/ChargeLog/")
+        return try {
+            fetchOne(primary)
+        } catch (e: Exception) {
+            val other = when {
+                primary.contains("/AfroUSApl/ChargeLog/") -> primary.replace("/AfroUSApl/ChargeLog/", "/AfroUSApl/ChargeLab/")
+                else -> null
+            } ?: throw e
+            try { fetchOne(other) } catch (_: Exception) { throw e }
+        }
+    }
+
+    private fun fetchOne(manifestUrl: String): Info {
         val c = open(manifestUrl)
         val text = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         c.disconnect()
