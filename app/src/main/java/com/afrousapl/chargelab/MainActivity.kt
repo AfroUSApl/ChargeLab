@@ -1292,6 +1292,43 @@ class MainActivity : Activity() {
         ), lp().apply { topMargin = dp(4) })
         cols.add(wt)
 
+        // ---- widget look ----
+        val wl = card()
+        cardTitle(wl, "Widget look", "applies to every ChargeLab widget")
+        val preview = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }
+        val previewBox = android.widget.FrameLayout(this).apply {
+            background = roundBg(if (android.graphics.Color.luminance(Pal.BG) < 0.5f) 0xFF3A4450.toInt() else 0xFFB9C6D3.toInt(), 18f, null)   // stands in for a wallpaper
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(preview, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        wl.addView(previewBox, lp(MATCH, dp(150)).apply { topMargin = dp(4); bottomMargin = dp(8) })
+        fun redraw() {
+            val square = prefs.wgStyle == 1 || prefs.wgShape == 3
+            val wDp = if (square) 130 else 250; val hDp = if (square) 130 else if (prefs.wgStyle == 2) 120 else 80
+            val d = resources.displayMetrics.density
+            preview.setImageBitmap(WidgetArt.render(prefs, WidgetArt.data(Monitor.last, Monitor.smoothW, prefs) ?: WidgetArt.demo(),
+                (wDp * d).toInt(), (hDp * d).toInt(), d))
+            ChargeWidget.push(this, Monitor.last, Monitor.smoothW, true)
+        }
+        cycleRow(wl, "Style", "Bar, ring (battery % around, watts inside), tiles or a single line", WidgetArt.STYLES, { prefs.wgStyle }, { WidgetArt.styleName(it) }) { prefs.wgStyle = it; redraw() }
+        cycleRow(wl, "Background", null, WidgetArt.BGS, { prefs.wgBg }, { WidgetArt.bgName(it) }) { prefs.wgBg = it; redraw() }
+        cycleRow(wl, "Colour", "Used when Background is Colour", WidgetArt.COLOURS.indices.toList(), { prefs.wgColour }, { WidgetArt.COLOUR_NAMES[it] }) { prefs.wgColour = it; redraw() }
+        cycleRow(wl, "Opacity", "How solid the background is", listOf(20, 40, 60, 70, 80, 90, 100), { prefs.wgAlpha }, { "$it%" }) { prefs.wgAlpha = it; redraw() }
+        cycleRow(wl, "Shape", "Circle suits the Ring style on a square widget", WidgetArt.SHAPES, { prefs.wgShape }, { WidgetArt.shapeName(it) }) { prefs.wgShape = it; redraw() }
+        divider(wl)
+        wl.addView(text("SHOW", 11f, Pal.DIM).apply { letterSpacing = 0.12f; setPadding(0, dp(8), 0, 0) })
+        switchRow(wl, "Watts", null, prefs.wgWatts) { prefs.wgWatts = it; redraw() }
+        switchRow(wl, "Battery %", null, prefs.wgPct) { prefs.wgPct = it; redraw() }
+        switchRow(wl, "Battery temperature", null, prefs.wgTemp) { prefs.wgTemp = it; redraw() }
+        switchRow(wl, "CPU temperature", null, prefs.wgCpu) { prefs.wgCpu = it; redraw() }
+        switchRow(wl, "Current (A)", null, prefs.wgAmps) { prefs.wgAmps = it; redraw() }
+        switchRow(wl, "Voltage", null, prefs.wgVolts) { prefs.wgVolts = it; redraw() }
+        switchRow(wl, "Headphones", "Needs Headphones turned on", prefs.wgHead) { prefs.wgHead = it; redraw() }
+        switchRow(wl, "Status", "Charging, full in…, on battery", prefs.wgStatus) { prefs.wgStatus = it; redraw() }
+        wl.addView(text("Tip: resize the widget on your home screen – make it square for the ring.", 12f, Pal.DIM), lp().apply { topMargin = dp(6) })
+        redraw()
+        cols.add(wl)
+
         val ch = card()
         cardTitle(ch, "Chargers")
         switchRow(ch, "Remember last charger", "New sessions get the charger name you used last", prefs.rememberCharger) {
@@ -1423,7 +1460,7 @@ class MainActivity : Activity() {
         group("Display",
             Triple("📶  Status bar text", "What it shows, icons, position", { selectTab(6) }),
             sec("🫧  Floating overlay", "Watts bubble over other apps – on/off, look, test", ov),
-            sec("🧩  Widget & quick tile", "Home screen widget and Quick Settings tile", wt),
+            sec("🧩  Widget & quick tile", "Widget look – style, background, shape, values · Quick Settings tile", wl, wt),
             Triple("🎧  Headphones", "AirPods, Beats and other Bluetooth headphones", { selectTab(7) }),
             sec("🎨  Appearance", "Theme, Material You colours", ap))
         group("App",

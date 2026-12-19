@@ -634,6 +634,10 @@ class ChargeWidget : AppWidgetProvider() {
         push(context, Monitor.last, Monitor.smoothW, true)
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) {
+        push(context, Monitor.last, Monitor.smoothW, true)   // resized: redraw at the new size
+    }
+
     companion object {
         private var lastPush = 0L
 
@@ -645,33 +649,31 @@ class ChargeWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, ChargeWidget::class.java))
                 if (ids.isEmpty()) return
-                val rv = RemoteViews(ctx.packageName, R.layout.widget)
-                if (s == null) {
-                    rv.setTextViewText(R.id.w_power, "— W")
-                    rv.setTextViewText(R.id.w_pct, "—%")
-                    rv.setTextViewText(R.id.w_status, if (Monitor.running) "Starting…" else "Monitor stopped")
-                } else {
-                    val charging = s.plugged > 0
-                    rv.setTextViewText(R.id.w_power, (if (w.isNaN()) "—" else fmt(Math.abs(w), 1)) + " W")
-                    rv.setTextColor(R.id.w_power, if (charging) 0xFF3DDC97.toInt() else 0xFFFFB547.toInt())
-                    rv.setTextViewText(R.id.w_pct, "${s.pct}%")
-                    rv.setTextViewText(
-                        R.id.w_status,
-                        when {
-                            !Monitor.running -> "Monitor stopped"
-                            s.full -> "Full · ${fmt(s.battTemp, 1)}°C"
-                            charging && s.ttfSec > 0 -> "Full in ${fmtMin(s.ttfSec)} · ${fmt(s.battTemp, 1)}°C"
-                            charging -> "Charging · ${fmt(s.battTemp, 1)}°C"
-                            else -> "On battery · ${fmt(s.battTemp, 1)}°C"
-                        }
-                    )
-                }
+                val prefs = Prefs(ctx)
+                val data = WidgetArt.data(s, w, prefs)
+                val dens = ctx.resources.displayMetrics.density
                 val pi = PendingIntent.getActivity(
                     ctx, 10, Intent(ctx, MainActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-                rv.setOnClickPendingIntent(R.id.w_root, pi)
-                mgr.updateAppWidget(ids, rv)
+                for (id in ids) {
+                    val o = mgr.getAppWidgetOptions(id)
+                    val portrait = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                    var wDp = o.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+                    var hDp = o.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                    if (wDp <= 0) wDp = 180
+                    if (hDp <= 0) hDp = 70
+                    // keep the picture small enough to send to the launcher (≈ 640 KB)
+                    var scale = dens
+                    val px = wDp * hDp * scale * scale
+                    if (px > 160_000f) scale *= Math.sqrt(160_000.0 / px).toFloat()
+                    val bmp = WidgetArt.render(prefs, data, (wDp * scale).toInt(), (hDp * scale).toInt(), scale)
+                    val rv = RemoteViews(ctx.packageName, R.layout.widget)
+                    rv.setImageViewBitmap(R.id.w_img, bmp)
+                    rv.setOnClickPendingIntent(R.id.w_root, pi)
+                    mgr.updateAppWidget(id, rv)
+                }
+
             } catch (_: Exception) {
             }
         }

@@ -1,3 +1,9 @@
+## 3.7 (code 41)
+- 🧩 New widget look: Bar, Ring (battery % around, watts and temperature inside), Tiles or Text only
+- Background Dark, Light, See-through or a colour, with opacity; shapes Rounded, Pill, Square or Circle
+- Choose what it shows: watts, %, battery and CPU temperature, current, voltage, headphones, status
+- Live preview in Settings → Widget & quick tile; the widget redraws itself when you resize it (can now be 1×1)
+
 ## 3.6.2 (code 40)
 - ⚙ Settings: new "This device" card – device name, model, Android & One UI version, security patch, chipset, battery design capacity, root – tap to copy (handy for bug reports)
 

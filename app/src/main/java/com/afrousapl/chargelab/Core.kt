@@ -302,6 +302,46 @@ class Prefs(ctx: Context) {
     var sbIcoStyle: Int
         get() = i("sbIcoStyle", 1)
         set(v) = setI("sbIcoStyle", v)
+    // ---- home-screen widget look ----
+    var wgStyle: Int
+        get() = i("wgStyle", 0)
+        set(v) = setI("wgStyle", v)
+    var wgBg: Int
+        get() = i("wgBg", 0)
+        set(v) = setI("wgBg", v)
+    var wgColour: Int
+        get() = i("wgColour", 0)
+        set(v) = setI("wgColour", v)
+    var wgAlpha: Int
+        get() = i("wgAlpha", 90)
+        set(v) = setI("wgAlpha", v)
+    var wgShape: Int
+        get() = i("wgShape", 0)
+        set(v) = setI("wgShape", v)
+    var wgWatts: Boolean
+        get() = b("wgWatts", true)
+        set(v) = setB("wgWatts", v)
+    var wgPct: Boolean
+        get() = b("wgPct", true)
+        set(v) = setB("wgPct", v)
+    var wgTemp: Boolean
+        get() = b("wgTemp", true)
+        set(v) = setB("wgTemp", v)
+    var wgCpu: Boolean
+        get() = b("wgCpu", false)
+        set(v) = setB("wgCpu", v)
+    var wgAmps: Boolean
+        get() = b("wgAmps", false)
+        set(v) = setB("wgAmps", v)
+    var wgVolts: Boolean
+        get() = b("wgVolts", false)
+        set(v) = setB("wgVolts", v)
+    var wgHead: Boolean
+        get() = b("wgHead", false)
+        set(v) = setB("wgHead", v)
+    var wgStatus: Boolean
+        get() = b("wgStatus", true)
+        set(v) = setB("wgStatus", v)
     var sbIcoWatts: Boolean
         get() = b("sbIcoWatts", false)
         set(v) = setB("sbIcoWatts", v)

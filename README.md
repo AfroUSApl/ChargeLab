@@ -37,7 +37,7 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 | | |
 |---|---|
-| **Version** | 3.6.2 |
+| **Version** | 3.7 |
 | **Package** | `com.afrousapl.chargelab` |
 | **Size** | ~2.2 MB |
 | **Made for** | Galaxy Note 20 Ultra – SM-N9860 (One UI 5.1, rooted) · Galaxy Tab A9 – SM-X110 (One UI 8 / Android 16, no root) |
@@ -47,9 +47,9 @@ On the phone, the status bar text (**"3.6W · 30°"**, or **"7.1W · 30° · 35m
 
 ---
 
-## 🆕 Latest version: 3.6.2
-- **🌙 Smart overnight charging – Bedtime:** the plan runs only from bedtime until your alarm (or ready-by time). Charging during the day is always normal.
-- **Settings menu** with sub-pages, **status bar icons** (black & white or colour), **🎧 headphones** (AirPods left / right / case, other earbuds as one %).
+## 🆕 Latest version: 3.7
+- **🧩 Widget looks:** Bar, Ring (battery % around, watts inside), Tiles or Text only · Dark / Light / See-through / colour background with opacity · Rounded, Pill, Square or Circle · pick the values (watts, %, temperatures, current, voltage, headphones).
+- **🌙 Smart overnight charging** with Bedtime, **status bar icons**, **🎧 headphones** (AirPods left / right / case).
 
 📜 **All changes:** each release on the **[Releases](../../releases)** page lists what changed in that version. Inside the app: *Settings → App updates → What's new · version history*. Full list: [`changelog.md`](app/src/main/res/raw/changelog.md).
 

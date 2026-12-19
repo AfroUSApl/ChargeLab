@@ -4,11 +4,11 @@
     android:minHeight="40dp"
     android:targetCellWidth="2"
     android:targetCellHeight="1"
-    android:minResizeWidth="110dp"
+    android:minResizeWidth="40dp"
     android:minResizeHeight="40dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget"
-    android:previewLayout="@layout/widget"
+    android:previewLayout="@layout/widget_preview"
     android:description="@string/widget_desc"
     android:widgetCategory="home_screen|keyguard" />
